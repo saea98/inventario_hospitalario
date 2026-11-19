@@ -187,16 +187,26 @@ class RequestLoggingMiddleware:
             '/health/',
             '/favicon.ico',
         ]
-        prefijos_ruido = (
-            '/wp-', '/wordpress', '/wp/', '/xmlrpc', 'wp-login', 'wlwmanifest',
-            '/.env', '/.git', '/phpmyadmin', '/administrator',
-        )
         path = request.path or ''
-        path_lower = path.lower()
 
         debe_loguear = not any(path.startswith(ruta) for ruta in rutas_ignoradas)
-        if debe_loguear and any(p in path_lower for p in prefijos_ruido):
-            debe_loguear = False
+        es_probe = False
+        try:
+            from inventario.security_monitor_utils import (
+                path_looks_like_probe,
+                record_event,
+            )
+
+            es_probe = path_looks_like_probe(path)
+            if es_probe:
+                debe_loguear = False
+                record_event(
+                    'probe',
+                    ip=get_client_ip(request),
+                    detail=f'{request.method} {path}',
+                )
+        except Exception:
+            pass
 
         if debe_loguear:
             logger.debug("%s %s - IP: %s", request.method, path, get_client_ip(request))

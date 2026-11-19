@@ -69,7 +69,7 @@ INSTALLED_APPS = [
     'django_extensions',
     
     # Local apps
-    'inventario',
+    'inventario.apps.InventarioConfig',
     # 'django_select2',  # Comentado temporalmente - instalar con: pip install django-select2
 ]
 
