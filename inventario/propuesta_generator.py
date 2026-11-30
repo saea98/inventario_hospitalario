@@ -22,6 +22,10 @@ from .pedidos_models import (
 )
 from .models import Lote, LoteUbicacion, Almacen
 
+# Vigencia: a partir de la generación de propuestas desde el despliegue de este cambio.
+# Indicación: Dr. Jesús Ortiz, 27/11/2026 — reducir margen mínimo de caducidad de 60 a 20 días.
+DIAS_MINIMOS_CADUCIDAD_PROPUESTA = 20
+
 
 class PropuestaGenerator:
     """
@@ -149,12 +153,11 @@ class PropuestaGenerator:
             cantidad_solicitada=cantidad_requerida
         )
 
-        # Buscar lotes disponibles que no estén caducados
-        # Considerar que deben tener al menos 60 días de vida útil
+        # Buscar lotes disponibles con vida útil mínima (DIAS_MINIMOS_CADUCIDAD_PROPUESTA)
         import logging
         logger = logging.getLogger(__name__)
         
-        fecha_minima = date.today() + timedelta(days=60)
+        fecha_minima = date.today() + timedelta(days=DIAS_MINIMOS_CADUCIDAD_PROPUESTA)
         # Regla de asignación: 1) caducidad, 2) lote, 3) ubicación por clave (por producto)
         # Reserva real a nivel lote = suma LoteAsignado (surtido=False), igual que pedidos_views / reportes.
         lotes_disponibles = list(
@@ -357,7 +360,8 @@ class PropuestaGenerator:
             elif n_lotes_caducidad_ok == 0:
                 item_propuesta.observaciones = (
                     "No hay lotes que cumplan la regla mínima de caducidad "
-                    "(fecha de caducidad al menos 60 días posterior a la fecha actual)."
+                    f"(fecha de caducidad al menos {DIAS_MINIMOS_CADUCIDAD_PROPUESTA} días "
+                    "posterior a la fecha actual)."
                 )
             elif cantidad_total_disponible == 0:
                 item_propuesta.observaciones = (
