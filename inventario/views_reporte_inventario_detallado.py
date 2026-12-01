@@ -520,9 +520,10 @@ def _fila_lote_existencias_a_dict(lote):
         'precio': lote.precio_unitario,
         'importe': lote.valor_total,
         'contrato': getattr(lote, 'contrato', '') or '',
-        'orden_suministro': orden.numero_orden if orden else '',
+        # Misma resolución que inventario detallado (FK o textos de respaldo del lote)
+        'orden_suministro': _texto_orden_suministro_lote(lote),
         'remision': resolver_remision_lote(lote),
-        'proveedor': proveedor_nombre,
+        'proveedor': proveedor_nombre or _texto_proveedor_lote(lote),
         'marca': getattr(producto, 'marca', '') or '' if producto else '',
         'fabricante': getattr(producto, 'fabricante', '') or '' if producto else '',
         'clues': institucion.clue if institucion else '',

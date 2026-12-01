@@ -221,9 +221,11 @@ def completar_datos_lote_desde_llegada(lote, item_llegada):
             lote.proveedor = getattr(llegada.proveedor, 'razon_social', None) or getattr(llegada.proveedor, 'nombre', '') or ''
         if not (getattr(lote, 'rfc_proveedor', None) or '').strip():
             lote.rfc_proveedor = getattr(llegada.proveedor, 'rfc', None) or ''
-    # Partida
+    # Partida presupuestal (P.P.): SOLO programa presupuestario / partida de la orden.
+    # Nunca usar numero_orden_suministro aquí (eso llenaba P.P. con la orden y dejaba
+    # "Orden de suministro" en blanco en reportes).
     if not (getattr(lote, 'partida', None) or '').strip():
-        lote.partida = (getattr(llegada, 'programa_presupuestario', None) or '').strip() or (getattr(cita, 'numero_orden_suministro', None) or '').strip()
+        lote.partida = (getattr(llegada, 'programa_presupuestario', None) or '').strip()
     # Contrato, folio, remisión
     if not (getattr(lote, 'contrato', None) or '').strip():
         lote.contrato = (getattr(llegada, 'numero_contrato', None) or '').strip() or (getattr(cita, 'numero_contrato', None) or '').strip()
@@ -231,9 +233,6 @@ def completar_datos_lote_desde_llegada(lote, item_llegada):
         lote.folio = (getattr(llegada, 'folio', None) or '').strip()
     if not (getattr(lote, 'remision', None) or '').strip():
         lote.remision = (getattr(llegada, 'remision', None) or '').strip()
-    # Si sigue vacía, a veces el número de remisión quedó capturado en partida
-    if not (getattr(lote, 'remision', None) or '').strip():
-        lote.remision = (getattr(lote, 'partida', None) or '').strip()
     # Tipo red / tipo entrega
     if not (getattr(lote, 'tipo_red', None) or '').strip():
         lote.tipo_red = (getattr(llegada, 'tipo_red', None) or '').strip()
@@ -254,17 +253,44 @@ def completar_datos_lote_desde_llegada(lote, item_llegada):
         lote.responsable = getattr(llegada.usuario_ubicacion, 'username', None) or str(llegada.usuario_ubicacion)
     if not (getattr(lote, 'reviso', None) or '').strip() and getattr(llegada, 'usuario_supervision', None):
         lote.reviso = getattr(llegada.usuario_supervision, 'username', None) or str(llegada.usuario_supervision)
-    # Orden de suministro: intentar enlazar por número si coincide
-    if not lote.orden_suministro_id and cita:
-        num_orden = (getattr(cita, 'numero_orden_suministro', None) or getattr(llegada, 'numero_orden_suministro', None) or '').strip()
+    # Orden de suministro: enlazar o crear por número (cita o llegada)
+    if not lote.orden_suministro_id:
+        num_orden = (
+            (getattr(cita, 'numero_orden_suministro', None) or '').strip()
+            or (getattr(llegada, 'numero_orden_suministro', None) or '').strip()
+        )
         if num_orden:
             try:
-                from .models import OrdenSuministro
+                from datetime import date as _date
+
+                from .models import OrdenSuministro, Proveedor
+
                 os = OrdenSuministro.objects.filter(numero_orden=num_orden).first()
-                if os:
-                    lote.orden_suministro = os
-                    if not (getattr(lote, 'partida', None) or '').strip():
-                        lote.partida = (getattr(os, 'partida_presupuestal', None) or '').strip()
+                if not os:
+                    proveedor = getattr(llegada, 'proveedor', None)
+                    if proveedor is None and getattr(lote, 'rfc_proveedor', None):
+                        rfc = (lote.rfc_proveedor or '').strip()[:20]
+                        if rfc:
+                            proveedor = Proveedor.objects.filter(rfc=rfc).first()
+                    fecha_orden = (
+                        getattr(lote, 'fecha_recepcion', None)
+                        or getattr(llegada, 'fecha_llegada_real', None)
+                        or _date.today()
+                    )
+                    if hasattr(fecha_orden, 'date'):
+                        fecha_orden = fecha_orden.date()
+                    os = OrdenSuministro.objects.create(
+                        numero_orden=num_orden[:200],
+                        proveedor=proveedor,
+                        partida_presupuestal='N/A',
+                        fecha_orden=fecha_orden,
+                        observaciones='Creada automáticamente al ubicar lote (llegada de proveedor).',
+                    )
+                lote.orden_suministro = os
+                # Si P.P. sigue vacío, tomar partida de la orden (si no es placeholder)
+                pp = (getattr(os, 'partida_presupuestal', None) or '').strip()
+                if not (getattr(lote, 'partida', None) or '').strip() and pp and pp.upper() not in ('N/A', '000', 'NA'):
+                    lote.partida = pp[:50]
             except Exception:
                 pass
     lote.save()
