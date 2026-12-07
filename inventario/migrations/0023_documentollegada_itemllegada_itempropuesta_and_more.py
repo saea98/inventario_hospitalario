@@ -14,7 +14,16 @@ class Migration(migrations.Migration):
         ('inventario', '0022_cleanup_and_create_pedidos'),
     ]
 
-    operations = [
+    # Esta migración es un duplicado exacto de
+    #   0023_itempropuesta_loteasignado_propuestapedido_and_more
+    #   + 0024_llegadaproveedor_itemllegada_documentollegada_and_more
+    # (mismos modelos, campos, índices y restricciones). Ambas ramas parten de 0022.
+    # Esas dos ya crean las tablas; si esta también las creara, `migrate` sobre una
+    # base vacía falla con "relation ... already exists".
+    #
+    # Por eso solo actualiza el estado de Django y no toca la base.
+    # En ambientes donde ya está aplicada no cambia nada (Django no la vuelve a ejecutar).
+    _operaciones_estado = [
         migrations.CreateModel(
             name='DocumentoLlegada',
             fields=[
@@ -268,5 +277,12 @@ class Migration(migrations.Migration):
         migrations.AlterUniqueTogether(
             name='itemllegada',
             unique_together={('llegada', 'numero_lote', 'producto')},
+        ),
+    ]
+
+    operations = [
+        migrations.SeparateDatabaseAndState(
+            state_operations=_operaciones_estado,
+            database_operations=[],
         ),
     ]

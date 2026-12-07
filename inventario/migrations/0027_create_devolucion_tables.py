@@ -1,17 +1,16 @@
 # Manual migration to create DevolucionProveedor and ItemDevolucion tables
+#
+# 0026_devolucion_proveedor ya crea estas tablas con CreateModel. Este SQL se escribió
+# para ambientes donde 0026 se marcó con --fake. En una base nueva (o en la base de
+# pruebas de `manage.py test`) las tablas ya existen y el CREATE TABLE fallaba.
+#
+# Ahora solo ejecuta el SQL si la tabla aún no existe. En ambientes donde ya está
+# aplicada no cambia nada (Django no la vuelve a ejecutar).
 
 from django.db import migrations
 
 
-class Migration(migrations.Migration):
-
-    dependencies = [
-        ('inventario', '0025_merge_20251218_1327'),
-    ]
-
-    operations = [
-        migrations.RunSQL(
-            sql="""
+SQL_CREAR_TABLAS = """
             CREATE TABLE "inventario_devolucionproveedor" (
                 "id" uuid NOT NULL PRIMARY KEY,
                 "folio" varchar(50) NOT NULL UNIQUE,
@@ -73,10 +72,23 @@ class Migration(migrations.Migration):
             CREATE INDEX "inventario_itemdevolucion_devolucion_id_1f0de06f" ON "inventario_itemdevolucion" ("devolucion_id");
             CREATE INDEX "inventario_itemdevolucion_lote_id_e6d40d04" ON "inventario_itemdevolucion" ("lote_id");
             CREATE INDEX "inventario_itemdevolucion_usuario_inspeccion_id_704420e6" ON "inventario_itemdevolucion" ("usuario_inspeccion_id");
-            """,
-            reverse_sql="""
-            DROP TABLE IF EXISTS "inventario_itemdevolucion" CASCADE;
-            DROP TABLE IF EXISTS "inventario_devolucionproveedor" CASCADE;
             """
-        ),
+
+
+def crear_tablas_si_faltan(apps, schema_editor):
+    tablas = schema_editor.connection.introspection.table_names()
+    if "inventario_devolucionproveedor" in tablas:
+        return
+    schema_editor.execute(SQL_CREAR_TABLAS)
+
+
+class Migration(migrations.Migration):
+
+    dependencies = [
+        ('inventario', '0025_merge_20251218_1327'),
+    ]
+
+    operations = [
+        # Reversa sin efecto: las tablas pertenecen a 0026, que las elimina al revertirse.
+        migrations.RunPython(crear_tablas_si_faltan, migrations.RunPython.noop),
     ]
