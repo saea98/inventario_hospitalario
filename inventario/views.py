@@ -1898,195 +1898,111 @@ def carga_lotes_desde_excel_view(request):
     return render(request, 'inventario/carga_lotes_excel.html', {'form': form})
 
 
-# Función mejorada para editar_ubicaciones_lote
-# Reemplazar la función existente en views.py (líneas 1788-1882)
-
 @login_required
 def editar_ubicaciones_lote(request, pk):
     """
-    Vista para editar las ubicaciones asignadas a un lote.
-    Permite agregar, editar y eliminar ubicaciones.
-    Registra movimientos de inventario para cada cambio.
+    Edita las ubicaciones asignadas a un lote: cambiar cantidades, agregar y eliminar.
+
+    La lógica vive en servicio_ubicaciones.aplicar_edicion_ubicaciones (todo o nada,
+    con bloqueo). Si una ubicación queda con menos piezas que sus reservas activas,
+    las reservas se mueven a otras ubicaciones del mismo lote; "eliminar" una ubicación
+    con asignaciones la deja en 0 en vez de borrar reservas o historial de surtido.
     """
-    from .models import UbicacionAlmacen, Almacen, MovimientoInventario
-    
-    lote = get_object_or_404(Lote, pk=pk)
-    ubicaciones_actuales = LoteUbicacion.objects.filter(lote=lote).order_by('ubicacion__codigo')
-    
-    if request.method == 'POST':
-        # Procesar formulario POST
-        try:
-            # Obtener las ubicaciones enviadas
-            ubicaciones_data = {}
-            for key, value in request.POST.items():
-                if key.startswith('ubicacion_'):
-                    parts = key.split('_')
-                    if len(parts) >= 3:
-                        ubicacion_id = parts[1]
-                        field_name = '_'.join(parts[2:])
-                        
-                        if ubicacion_id not in ubicaciones_data:
-                            ubicaciones_data[ubicacion_id] = {}
-                        ubicaciones_data[ubicacion_id][field_name] = value
-            
-            # Ubicaciones marcadas para eliminar no cuentan en el total
-            eliminar_ids = set(request.POST.getlist('eliminar_ubicacion'))
-
-            # Calcular total que quedaría: ubicaciones existentes (editadas, no eliminadas) + nuevas
-            total_editado = 0
-            for ubicacion_id, data in ubicaciones_data.items():
-                if ubicacion_id in eliminar_ids:
-                    continue
-                if 'cantidad' in data and data['cantidad']:
-                    try:
-                        cantidad_nueva = int(data['cantidad'])
-                        if cantidad_nueva >= 0:
-                            total_editado += cantidad_nueva
-                    except ValueError:
-                        pass
-
-            # Recolectar nuevas ubicaciones (nueva_ubicacion_0, nueva_cantidad_0, ...)
-            nuevas_ubicaciones = []
-            for i in range(0, 100):
-                ubi_id = request.POST.get(f'nueva_ubicacion_{i}', '').strip()
-                cant_str = request.POST.get(f'nueva_cantidad_{i}')
-                if ubi_id and cant_str is not None:
-                    try:
-                        cant = int(cant_str or 0)
-                        if cant > 0:
-                            nuevas_ubicaciones.append((ubi_id, cant))
-                            total_editado += cant
-                    except ValueError:
-                        pass
-
-            # Candado: la suma no puede superar la cantidad total del lote
-            if total_editado > lote.cantidad_disponible:
-                messages.error(
-                    request,
-                    f"La suma de las cantidades ({total_editado}) no puede superar la cantidad total del lote ({lote.cantidad_disponible} unidades)."
-                )
-                ubicaciones_actuales = LoteUbicacion.objects.filter(lote=lote).order_by('ubicacion__codigo')
-                ubicaciones_disponibles = UbicacionAlmacen.objects.filter(activo=True).exclude(
-                    id__in=ubicaciones_actuales.values_list('ubicacion_id', flat=True)
-                ).order_by('codigo')
-                context = {
-                    'lote': lote,
-                    'ubicaciones_actuales': ubicaciones_actuales,
-                    'ubicaciones_disponibles': ubicaciones_disponibles,
-                    'total_cantidad': sum(u.cantidad for u in ubicaciones_actuales),
-                }
-                return render(request, 'inventario/lotes/editar_ubicaciones_lote.html', context)
-
-            # Actualizar ubicaciones existentes (omitir las marcadas para eliminar)
-            for ubicacion_id, data in ubicaciones_data.items():
-                if ubicacion_id in eliminar_ids:
-                    continue
-                try:
-                    ubicacion = LoteUbicacion.objects.get(id=ubicacion_id, lote=lote)
-                    if 'cantidad' in data and data['cantidad'] != '':
-                        cantidad_anterior = ubicacion.cantidad
-                        cantidad_nueva = int(data['cantidad'])
-                        
-                        # Registrar movimiento si hay cambio
-                        if cantidad_anterior != cantidad_nueva:
-                            diferencia = cantidad_nueva - cantidad_anterior
-                            tipo_movimiento = 'AJUSTE_POSITIVO' if diferencia > 0 else 'AJUSTE_NEGATIVO'
-                            
-                            MovimientoInventario.objects.create(
-                                lote=lote,
-                                tipo_movimiento=tipo_movimiento,
-                                cantidad=abs(diferencia),
-                                cantidad_anterior=cantidad_anterior,
-                                cantidad_nueva=cantidad_nueva,
-                                motivo=f'Ajuste de cantidad en ubicación {ubicacion.ubicacion.codigo} (Edición de ubicaciones)',
-                                usuario=request.user
-                            )
-                        
-                        ubicacion.cantidad = cantidad_nueva
-                        ubicacion.save()
-                except (ValueError, LoteUbicacion.DoesNotExist):
-                    pass
-            
-            # Agregar nuevas ubicaciones (varias filas)
-            for ubi_id, nueva_cantidad in nuevas_ubicaciones:
-                try:
-                    ubicacion_almacen = UbicacionAlmacen.objects.get(id=ubi_id)
-                    if not LoteUbicacion.objects.filter(lote=lote, ubicacion=ubicacion_almacen).exists():
-                        LoteUbicacion.objects.create(
-                            lote=lote,
-                            ubicacion=ubicacion_almacen,
-                            cantidad=nueva_cantidad,
-                            usuario_asignacion=request.user
-                        )
-                        MovimientoInventario.objects.create(
-                            lote=lote,
-                            tipo_movimiento='AJUSTE_POSITIVO',
-                            cantidad=nueva_cantidad,
-                            cantidad_anterior=0,
-                            cantidad_nueva=nueva_cantidad,
-                            motivo=f'Nueva ubicación {ubicacion_almacen.codigo} agregada (Edición de ubicaciones)',
-                            usuario=request.user
-                        )
-                        messages.success(request, f"✅ Ubicación {ubicacion_almacen.codigo} agregada correctamente.")
-                    else:
-                        messages.warning(request, f"⚠️ La ubicación {ubicacion_almacen.codigo} ya está asignada a este lote.")
-                except (ValueError, UbicacionAlmacen.DoesNotExist):
-                    messages.error(request, "❌ Error al agregar una ubicación.")
-            
-            # Eliminar ubicaciones marcadas
-            from .pedidos_models import LoteAsignado
-            for ubicacion_id in eliminar_ids:
-                try:
-                    ubicacion = LoteUbicacion.objects.get(id=ubicacion_id, lote=lote)
-                    cantidad_eliminada = ubicacion.cantidad
-                    
-                    # Eliminar registros relacionados en LoteAsignado
-                    LoteAsignado.objects.filter(lote_ubicacion=ubicacion).delete()
-                    
-                    # Registrar movimiento de eliminación
-                    MovimientoInventario.objects.create(
-                        lote=lote,
-                        tipo_movimiento='AJUSTE_NEGATIVO',
-                        cantidad=cantidad_eliminada,
-                        cantidad_anterior=cantidad_eliminada,
-                        cantidad_nueva=0,
-                        motivo=f'Ubicación {ubicacion.ubicacion.codigo} eliminada (Edición de ubicaciones)',
-                        usuario=request.user
-                    )
-                    
-                    ubicacion.delete()
-                    messages.success(request, f"✅ Ubicación eliminada correctamente.")
-                except LoteUbicacion.DoesNotExist:
-                    pass
-            
-            # Sincronizar cantidad del lote después de cambios
-            lote.sincronizar_cantidad_disponible()
-            
-            messages.success(request, "✅ Ubicaciones actualizadas correctamente.")
-            from django.urls import reverse
-            next_url = request.GET.get('next')
-            if next_url and next_url.startswith('/') and not next_url.startswith('//'):
-                return redirect(next_url)
-            return redirect('lista_lotes')
-        
-        except Exception as e:
-            messages.error(request, f"❌ Error al guardar: {str(e)}")
-    
-    # URL de vuelta: lista de lotes (con filtros si vinieron por ?next=)
+    from django.db.models import Q, Sum
     from django.urls import reverse
+    from .models import UbicacionAlmacen
+    from .servicio_ubicaciones import EdicionInvalida, aplicar_edicion_ubicaciones
+
+    lote = get_object_or_404(Lote, pk=pk)
+
     next_url = request.GET.get('next')
     if next_url and next_url.startswith('/') and not next_url.startswith('//'):
         return_url = next_url
     else:
+        next_url = None
         return_url = reverse('lista_lotes')
-    
-    # Obtener ubicaciones disponibles del almacén
-    ubicaciones_disponibles = UbicacionAlmacen.objects.filter(
-        activo=True
-    ).exclude(
+
+    if request.method == 'POST':
+        # Cantidades de ubicaciones existentes: ubicacion_<lote_ubicacion_id>_cantidad
+        cantidades = {}
+        for key, value in request.POST.items():
+            partes = key.split('_')
+            if key.startswith('ubicacion_') and len(partes) >= 3 and '_'.join(partes[2:]) == 'cantidad':
+                if value == '':
+                    continue
+                try:
+                    cantidades[int(partes[1])] = int(value)
+                except ValueError:
+                    pass
+
+        eliminar_ids = []
+        for valor in request.POST.getlist('eliminar_ubicacion'):
+            try:
+                eliminar_ids.append(int(valor))
+            except ValueError:
+                pass
+
+        # Nuevas ubicaciones: nueva_ubicacion_<i>, nueva_cantidad_<i>
+        nuevas = []
+        for i in range(0, 100):
+            ubi_id = request.POST.get(f'nueva_ubicacion_{i}', '').strip()
+            cant_str = request.POST.get(f'nueva_cantidad_{i}')
+            if ubi_id and cant_str is not None:
+                try:
+                    cantidad = int(cant_str or 0)
+                    if cantidad > 0:
+                        nuevas.append((int(ubi_id), cantidad))
+                except ValueError:
+                    pass
+
+        try:
+            resultado = aplicar_edicion_ubicaciones(lote.pk, cantidades, nuevas, eliminar_ids, request.user)
+        except EdicionInvalida as e:
+            messages.error(request, str(e))
+        except Exception as e:
+            messages.error(request, f"❌ Error al guardar; no se aplicó ningún cambio: {str(e)}")
+        else:
+            for codigo in resultado.agregadas:
+                messages.success(request, f"✅ Ubicación {codigo} agregada correctamente.")
+            for codigo in resultado.ya_asignadas:
+                messages.warning(request, f"⚠️ La ubicación {codigo} ya está asignada a este lote.")
+            for codigo in resultado.eliminadas:
+                messages.success(request, f"✅ Ubicación {codigo} eliminada correctamente.")
+            for codigo in resultado.conservadas_en_cero:
+                messages.info(
+                    request,
+                    f"ℹ️ La ubicación {codigo} quedó en 0 en lugar de eliminarse: tiene asignaciones de pedidos "
+                    f"(reservas o historial de surtido) que no se deben borrar.",
+                )
+            for r in resultado.reservas_movidas:
+                messages.info(
+                    request,
+                    f"🔁 Reserva de {r.folio} movida: {r.cantidad} pzas de {r.origen} a {r.destino}.",
+                )
+            for r in resultado.reservas_sin_cubrir:
+                messages.warning(
+                    request,
+                    f"⚠️ Reserva de {r.folio}: {r.cantidad} pzas siguen en {r.ubicacion} sin existencia y no caben "
+                    f"en otras ubicaciones del lote. Reasignar lote en la propuesta.",
+                )
+            messages.success(request, "✅ Ubicaciones actualizadas correctamente.")
+            return redirect(next_url) if next_url else redirect('lista_lotes')
+
+    ubicaciones_actuales = (
+        LoteUbicacion.objects.filter(lote=lote)
+        .select_related('ubicacion')
+        .annotate(
+            reservado_activo=Sum(
+                'asignaciones_propuesta__cantidad_asignada',
+                filter=Q(asignaciones_propuesta__surtido=False),
+            )
+        )
+        .order_by('ubicacion__codigo')
+    )
+    ubicaciones_disponibles = UbicacionAlmacen.objects.filter(activo=True).exclude(
         id__in=ubicaciones_actuales.values_list('ubicacion_id', flat=True)
     ).order_by('codigo')
-    
+
     context = {
         'lote': lote,
         'ubicaciones_actuales': ubicaciones_actuales,
@@ -2094,7 +2010,6 @@ def editar_ubicaciones_lote(request, pk):
         'total_cantidad': sum(u.cantidad for u in ubicaciones_actuales),
         'return_url': return_url,
     }
-    
     return render(request, 'inventario/lotes/editar_ubicaciones_lote.html', context)
 
 
