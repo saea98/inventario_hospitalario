@@ -3,3 +3,7 @@ venv_django/
 __pycache__/
 db.sqlite3
 .env
+# Ambiente comparativo: respaldos de producción y resultados nunca se versionan
+comparativo/.env
+comparativo/respaldo/
+comparativo/salidas/
