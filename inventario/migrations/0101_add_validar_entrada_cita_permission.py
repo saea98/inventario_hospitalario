@@ -8,8 +8,10 @@ def add_permission(apps, schema_editor):
     from django.contrib.auth.models import Permission
     from django.contrib.contenttypes.models import ContentType
     
-    # Obtener el ContentType de CitaProveedor
-    cita_content_type = ContentType.objects.get(app_label='inventario', model='citaproveedor')
+    # Obtener el ContentType de CitaProveedor. En una base nueva (incluida la de
+    # `manage.py test`) Django crea los ContentType hasta que termina `migrate`,
+    # así que aquí todavía no existe: se crea si falta.
+    cita_content_type, _ = ContentType.objects.get_or_create(app_label='inventario', model='citaproveedor')
     
     # Crear el permiso si no existe
     permission, created = Permission.objects.get_or_create(

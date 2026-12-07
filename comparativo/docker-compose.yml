@@ -1,0 +1,87 @@
+# Ambiente comparativo: misma base restaurada, dos versiones del código.
+#
+#   db         Postgres local con tres bases:
+#                inventario_respaldo  (plantilla intacta del respaldo)
+#                inventario_base      (la usa web_base)
+#                inventario_rama      (la usa web_rama)
+#   web_base   código de referencia (lo que está en producción)  → http://localhost:8701
+#   web_rama   código con el cambio a probar                      → http://localhost:8702
+#
+# Seguridad: NO se usa env_file ni el .env del proyecto. Todas las variables de BD
+# se fijan aquí para que ningún contenedor pueda caer en los valores por defecto
+# de settings.py (que apuntan a un servidor real).
+#
+# Uso: ver docs/AMBIENTE_COMPARATIVO.md
+
+name: inventario_comparativo
+
+x-web-env: &web-env
+  DEBUG: "True"
+  SECRET_KEY: "comparativo-local-no-usar-en-produccion"
+  ALLOWED_HOSTS: "localhost,127.0.0.1"
+  CSRF_TRUSTED_ORIGINS: "http://localhost:8701,http://127.0.0.1:8701,http://localhost:8702,http://127.0.0.1:8702"
+  USE_HTTPS: "False"
+  POSTGRES_HOST: "db"
+  POSTGRES_PORT: "5432"
+  POSTGRES_USER: "postgres"
+  POSTGRES_PASSWORD: "comparativo"
+  # Integraciones externas apagadas
+  TELEGRAM_BOT_TOKEN: ""
+  TELEGRAM_CHAT_ID: ""
+  TELEGRAM_CHAT_ID_ALERTAS: ""
+
+services:
+  db:
+    image: ${PG_IMAGE:-postgres:18}
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: comparativo
+      POSTGRES_DB: postgres
+    ports:
+      - "127.0.0.1:${DB_PORT:-5440}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql   # Postgres 18 guarda los datos en un subdirectorio por versión
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  web_base:
+    build:
+      context: "${BASE_DIR:?Falta BASE_DIR, ejecuta comparativo/worktrees.sh crear}"
+      dockerfile: Dockerfile
+    image: inventario_comparativo_base
+    platform: linux/amd64
+    environment:
+      <<: *web-env
+      POSTGRES_DB: inventario_base
+    ports:
+      - "127.0.0.1:8701:8000"
+    volumes:
+      - ${BASE_DIR}:/app
+      - /app/staticfiles   # collectstatic --clear no toca los archivos versionados
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web_rama:
+    build:
+      context: "${RAMA_DIR:?Falta RAMA_DIR, ejecuta comparativo/worktrees.sh crear}"
+      dockerfile: Dockerfile
+    image: inventario_comparativo_rama
+    platform: linux/amd64
+    environment:
+      <<: *web-env
+      POSTGRES_DB: inventario_rama
+    ports:
+      - "127.0.0.1:8702:8000"
+    volumes:
+      - ${RAMA_DIR}:/app
+      - /app/staticfiles
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
