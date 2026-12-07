@@ -24,6 +24,7 @@ def lista_ubicaciones_almacen(request):
     almacen_id = request.GET.get('almacen')
     search = request.GET.get('search')
     activo = request.GET.get('activo')
+    default_entrada = request.GET.get('default_entrada')
 
     if almacen_id:
         qs = qs.filter(almacen_id=almacen_id)
@@ -40,6 +41,8 @@ def lista_ubicaciones_almacen(request):
             qs = qs.filter(activo=True)
         elif activo == '0':
             qs = qs.filter(activo=False)
+    if default_entrada == '1':
+        qs = qs.filter(es_default_entrada=True)
 
     paginator = Paginator(qs, 25)
     page_obj = paginator.get_page(request.GET.get('page'))
@@ -50,6 +53,7 @@ def lista_ubicaciones_almacen(request):
         'almacen_selected': almacen_id,
         'search': search,
         'activo_selected': activo,
+        'default_entrada_selected': default_entrada,
     }
     return render(request, 'inventario/ubicaciones_almacen/lista.html', context)
 

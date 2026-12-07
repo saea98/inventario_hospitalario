@@ -76,7 +76,7 @@ class UbicacionAlmacenForm(forms.ModelForm):
         fields = [
             'almacen', 'codigo', 'descripcion',
             'nivel', 'pasillo', 'rack', 'seccion',
-            'estado', 'activo',
+            'estado', 'activo', 'es_default_entrada',
         ]
         widgets = {
             'codigo': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ej: J6A.01.02'}),
@@ -88,6 +88,7 @@ class UbicacionAlmacenForm(forms.ModelForm):
             'almacen': forms.Select(attrs={'class': 'form-select'}),
             'estado': forms.Select(attrs={'class': 'form-select'}),
             'activo': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'es_default_entrada': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
         }
 
 

@@ -68,6 +68,7 @@
                         <th>Nivel / Pasillo / Rack</th>
                         <th>Estado ubicación</th>
                         <th>Activa</th>
+                        <th>Default entrada</th>
                         <th>Acciones</th>
                     </tr>
                 </thead>
@@ -92,6 +93,13 @@
                                 <span class="badge bg-success">Sí</span>
                             {% else %}
                                 <span class="badge bg-danger">No</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if u.es_default_entrada %}
+                                <span class="badge bg-primary">Sí</span>
+                            {% else %}
+                                <span class="text-muted">—</span>
                             {% endif %}
                         </td>
                         <td>

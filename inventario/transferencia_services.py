@@ -1,6 +1,6 @@
 """
 Servicios de inventario para entradas por transferencia.
-Reutiliza la ubicación staging de llegadas de proveedor.
+Usa la ubicación default de entrada del almacén destino (flag es_default_entrada).
 """
 
 from datetime import date
@@ -8,7 +8,7 @@ from datetime import date
 from django.db import transaction
 from django.utils import timezone
 
-from .llegada_views import get_staging_almacen_ubicacion
+from .llegada_views import get_ubicacion_default_entrada
 
 
 def resolver_producto_transferencia(clave, descripcion=''):
@@ -43,16 +43,17 @@ def resolver_producto_transferencia(clave, descripcion=''):
 
 def asignar_transferencia_a_staging(transferencia, usuario):
     """
-    Asigna ítems a staging (misma lógica que llegada de proveedor).
+    Asigna ítems a la ubicación default de entrada del almacén destino.
     Crea/actualiza Lote, LoteUbicacion y MovimientoInventario tipo ENTRADA.
     """
     from .models import Lote, LoteUbicacion, MovimientoInventario
 
-    almacen_staging, ubicacion_staging = get_staging_almacen_ubicacion()
+    almacen_staging = getattr(transferencia, 'almacen_destino', None)
+    ubicacion_staging = get_ubicacion_default_entrada(almacen_staging) if almacen_staging else None
     if not almacen_staging or not ubicacion_staging:
         return False, (
-            "No se encontró el almacén con código XXXX010101 o la ubicación 'staging'. "
-            'Configurelos en el sistema.'
+            'No hay ubicación default de entrada para el almacén destino. '
+            'Márquela en el catálogo de ubicaciones (casilla «Ubicación default de entrada»).'
         )
 
     institucion = almacen_staging.institucion
@@ -97,7 +98,7 @@ def asignar_transferencia_a_staging(transferencia, usuario):
                     cantidad_nueva=lote.cantidad_disponible,
                     motivo=(
                         f'Entrada por transferencia - Folio: {transferencia.folio} '
-                        f'(asignación automática a staging)'
+                        f"(asignación automática a {ubicacion_staging.codigo})"
                     ),
                     documento_referencia=transferencia.remision,
                     remision=transferencia.remision,
@@ -129,7 +130,7 @@ def asignar_transferencia_a_staging(transferencia, usuario):
                     cantidad_nueva=cantidad_recibida,
                     motivo=(
                         f'Entrada por transferencia - Folio: {transferencia.folio} '
-                        f'(asignación automática a staging)'
+                        f"(asignación automática a {ubicacion_staging.codigo})"
                     ),
                     documento_referencia=transferencia.remision,
                     remision=transferencia.remision,
@@ -175,7 +176,7 @@ def asignar_transferencia_a_staging(transferencia, usuario):
                     cantidad_nueva=cantidad_recibida,
                     motivo=(
                         f'Entrada por transferencia - Folio: {transferencia.folio} '
-                        f'(asignación automática a staging)'
+                        f"(asignación automática a {ubicacion_staging.codigo})"
                     ),
                     documento_referencia=transferencia.remision,
                     remision=transferencia.remision,

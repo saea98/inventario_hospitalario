@@ -165,8 +165,7 @@ neto_ubicacion = max(0, LoteUbicacion.cantidad − Σ LoteAsignado activos de es
 | `CitaProveedor` | Programación; debe autorizarse para recibir |
 | `LlegadaProveedor` / ítems / documentos | Recepción real (remisión, cantidades, lotes, QC, facturación, supervisión, ubicación) |
 
-**Comportamiento actual al aprobar sin inspección visual:** asignación automática a ubicación **staging del almacén hardcodeado** `XXXX010101` / código `staging` (`asignar_llegada_a_staging`).  
-*(Hay plan acordado para flag `es_default_entrada` por almacén; ver `docs/PLAN_UBICACION_DEFAULT_ENTRADA.md` — pendiente de ventana de mantenimiento.)*
+**Comportamiento al aprobar sin inspección visual:** asignación a la ubicación con flag **`es_default_entrada`** del **almacén de la llegada** (`asignar_llegada_a_staging` / `get_ubicacion_default_entrada`). Si no hay default configurado → estado `UBICACION` (manual). Seed inicial: Central `staging`, Vallejo `Staging_vallejo` (migración 0113). Detalle: `docs/PLAN_UBICACION_DEFAULT_ENTRADA.md`.
 
 ### 4.4 Pedidos y surtimiento
 

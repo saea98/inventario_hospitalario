@@ -54,39 +54,78 @@ def _registrar_edicion_correccion_llegada(llegada, usuario):
         )
 from .models import Almacen
 
-# Almacén y ubicación por defecto para asignación automática al aprobar llegada
+# Compat: código histórico del almacén Central (fallback si aún no hay flag marcado).
 STAGING_ALMACEN_CODIGO = 'XXXX010101'
 STAGING_UBICACION_CODIGO = 'staging'
 
 
-def get_staging_almacen_ubicacion():
-    """Devuelve (Almacen, UbicacionAlmacen) para el almacén XXXX010101 y la ubicación 'staging'."""
+def get_ubicacion_default_entrada(almacen):
+    """
+    Ubicación temporal de recepción marcada en catálogo (es_default_entrada=True).
+    """
     from .models import UbicacionAlmacen
+
+    if not almacen:
+        return None
+    return (
+        UbicacionAlmacen.objects.filter(
+            almacen=almacen,
+            activo=True,
+            es_default_entrada=True,
+        )
+        .order_by('id')
+        .first()
+    )
+
+
+def get_staging_almacen_ubicacion():
+    """
+    Compat: (Almacen Central, su ubicación default de entrada).
+    Preferir get_ubicacion_default_entrada(almacen) con el almacén de la llegada.
+    """
+    from .models import UbicacionAlmacen
+
     almacen = Almacen.objects.filter(codigo=STAGING_ALMACEN_CODIGO).first()
     if not almacen:
         return None, None
-    ubicacion = UbicacionAlmacen.objects.filter(almacen=almacen).filter(
-        Q(codigo__iexact=STAGING_UBICACION_CODIGO) | Q(descripcion__icontains='staging')
-    ).first()
+    ubicacion = get_ubicacion_default_entrada(almacen)
     if not ubicacion:
-        ubicacion = UbicacionAlmacen.objects.filter(almacen=almacen, codigo__iexact=STAGING_UBICACION_CODIGO).first()
+        ubicacion = UbicacionAlmacen.objects.filter(almacen=almacen).filter(
+            Q(codigo__iexact=STAGING_UBICACION_CODIGO) | Q(descripcion__icontains='staging')
+        ).first()
     return almacen, ubicacion
 
 
 def asignar_llegada_a_staging(llegada, usuario):
     """
-    Asigna todos los ítems de la llegada a la ubicación 'staging' del almacén con código XXXX010101.
-    Crea o reutiliza lotes, LoteUbicacion y MovimientoInventario. Marca la llegada como APROBADA.
+    Asigna los ítems de la llegada a la ubicación default de entrada del almacén
+    seleccionado en la llegada (flag es_default_entrada en catálogo).
+    Crea o reutiliza lotes, LoteUbicacion y MovimientoInventario. Marca APROBADA.
     Returns (True, mensajes_lote_existente) on success, (False, error_message) on failure.
     """
-    from .models import Lote, LoteUbicacion, UbicacionAlmacen, MovimientoInventario
+    from .models import Lote, LoteUbicacion, MovimientoInventario
 
-    almacen_staging, ubicacion_staging = get_staging_almacen_ubicacion()
-    if not almacen_staging or not ubicacion_staging:
-        return False, "No se encontró el almacén con código XXXX010101 o la ubicación 'staging'. Configurelos en el sistema."
+    almacen = getattr(llegada, 'almacen', None)
+    if not almacen:
+        return False, (
+            'La llegada no tiene almacén asignado. Seleccione el almacén antes de aprobar '
+            'o asigne ubicaciones manualmente.'
+        )
 
-    institucion = almacen_staging.institucion
+    ubicacion_default = get_ubicacion_default_entrada(almacen)
+    if not ubicacion_default:
+        return False, (
+            f'No hay ubicación default de entrada para el almacén «{almacen.nombre}». '
+            'Márquela en el catálogo de ubicaciones (casilla «Ubicación default de entrada») '
+            'o asigne ubicaciones manualmente.'
+        )
+
+    institucion = almacen.institucion
     mensajes_lote_existente = []
+    motivo_base = (
+        f'Entrada de proveedor - Folio: {llegada.folio} '
+        f'(asignación automática a {ubicacion_default.codigo} / {almacen.nombre})'
+    )
 
     with transaction.atomic():
         for item in llegada.items.all():
@@ -105,11 +144,11 @@ def asignar_llegada_a_staging(llegada, usuario):
                 lote.cantidad_inicial += cantidad_recibida
                 lote.cantidad_disponible += cantidad_recibida
                 lote.valor_total += (item.precio_unitario_sin_iva or 0) * cantidad_recibida
-                lote.almacen = almacen_staging
+                lote.almacen = almacen
                 lote.save()
                 lote_ubi, created = LoteUbicacion.objects.get_or_create(
                     lote=lote,
-                    ubicacion=ubicacion_staging,
+                    ubicacion=ubicacion_default,
                     defaults={'cantidad': cantidad_recibida, 'usuario_asignacion': usuario}
                 )
                 if not created:
@@ -121,7 +160,7 @@ def asignar_llegada_a_staging(llegada, usuario):
                     cantidad=cantidad_recibida,
                     cantidad_anterior=cantidad_anterior_lote,
                     cantidad_nueva=lote.cantidad_disponible,
-                    motivo=f'Entrada de proveedor - Folio: {llegada.folio} (asignación automática a staging)',
+                    motivo=motivo_base,
                     documento_referencia=llegada.remision,
                     contrato=getattr(llegada, 'numero_contrato', None) or '',
                     remision=llegada.remision,
@@ -134,12 +173,12 @@ def asignar_llegada_a_staging(llegada, usuario):
                 mensajes_lote_existente.append(f"Lote {lote.numero_lote} ({desc}): se sumaron {cantidad_recibida} unidades.")
             elif item.lote_creado:
                 lote = item.lote_creado
-                lote.almacen = almacen_staging
+                lote.almacen = almacen
                 lote.save()
                 lote.ubicaciones_detalle.all().delete()
                 LoteUbicacion.objects.create(
                     lote=lote,
-                    ubicacion=ubicacion_staging,
+                    ubicacion=ubicacion_default,
                     cantidad=cantidad_recibida,
                     usuario_asignacion=usuario
                 )
@@ -149,7 +188,7 @@ def asignar_llegada_a_staging(llegada, usuario):
                     cantidad=cantidad_recibida,
                     cantidad_anterior=0,
                     cantidad_nueva=cantidad_recibida,
-                    motivo=f'Entrada de proveedor - Folio: {llegada.folio} (asignación automática a staging)',
+                    motivo=motivo_base,
                     documento_referencia=llegada.remision,
                     contrato=getattr(llegada, 'numero_contrato', None) or '',
                     remision=llegada.remision,
@@ -165,7 +204,7 @@ def asignar_llegada_a_staging(llegada, usuario):
                     cantidad_inicial=cantidad_recibida,
                     cantidad_disponible=cantidad_recibida,
                     cantidad_reservada=0,
-                    almacen=almacen_staging,
+                    almacen=almacen,
                     institucion=institucion,
                     precio_unitario=item.precio_unitario_sin_iva or 0,
                     valor_total=(item.precio_unitario_sin_iva or 0) * cantidad_recibida,
@@ -181,7 +220,7 @@ def asignar_llegada_a_staging(llegada, usuario):
                     pass
                 LoteUbicacion.objects.create(
                     lote=lote,
-                    ubicacion=ubicacion_staging,
+                    ubicacion=ubicacion_default,
                     cantidad=cantidad_recibida,
                     usuario_asignacion=usuario
                 )
@@ -191,7 +230,7 @@ def asignar_llegada_a_staging(llegada, usuario):
                     cantidad=cantidad_recibida,
                     cantidad_anterior=0,
                     cantidad_nueva=cantidad_recibida,
-                    motivo=f'Entrada de proveedor - Folio: {llegada.folio} (asignación automática a staging)',
+                    motivo=motivo_base,
                     documento_referencia=llegada.remision,
                     contrato=getattr(llegada, 'numero_contrato', None) or '',
                     remision=llegada.remision,
@@ -993,18 +1032,31 @@ class AprobarEntradaView(LoginRequiredMixin, PermissionRequiredMixin, View):
             llegada.save()
             messages.success(request, f"Llegada {llegada.folio} aprobada. Pendiente de validación de calidad (inspección visual)")
         else:
-            # Sin inspección: asignar automáticamente a ubicación staging (almacén XXXX010101) y marcar APROBADA
+            # Sin inspección: asignar a ubicación default de entrada del almacén de la llegada
             ok, result = asignar_llegada_a_staging(llegada, request.user)
             if ok:
-                messages.success(request, f"Llegada {llegada.folio} aprobada. Cantidades asignadas a la ubicación 'staging' del almacén XXXX010101.")
+                alm = llegada.almacen
+                ubi = get_ubicacion_default_entrada(alm) if alm else None
+                if alm and ubi:
+                    ubi_txt = f"'{ubi.codigo}' del almacén '{alm.nombre}'"
+                else:
+                    ubi_txt = 'ubicación default de entrada'
+                messages.success(
+                    request,
+                    f"Llegada {llegada.folio} aprobada. Cantidades asignadas a {ubi_txt}.",
+                )
                 if result:
                     messages.info(request, "Lotes existentes actualizados: " + " | ".join(result))
             else:
                 messages.error(request, result)
-                # Si no está configurado staging, dejar en UBICACION para asignación manual
+                # Sin default configurado: asignación manual
                 llegada.estado = 'UBICACION'
                 llegada.save()
-                messages.warning(request, "Asigne ubicaciones manualmente o configure el almacén XXXX010101 y la ubicación 'staging'.")
+                messages.warning(
+                    request,
+                    "Asigne ubicaciones manualmente o marque una ubicación default de entrada "
+                    "en el catálogo del almacén seleccionado.",
+                )
         
         return redirect('logistica:llegadas:detalle_llegada', pk=pk)
 

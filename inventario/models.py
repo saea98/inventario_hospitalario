@@ -149,12 +149,36 @@ class UbicacionAlmacen(models.Model):
     )
     
     activo = models.BooleanField(default=True)
+    es_default_entrada = models.BooleanField(
+        default=False,
+        verbose_name='Ubicación default de entrada',
+        help_text=(
+            'Si está marcada, las llegadas/transferencias sin inspección visual '
+            'asignan stock aquí al aprobar (una sola por almacén).'
+        ),
+    )
 
     class Meta:
         verbose_name = "Ubicación de Almacén"
         verbose_name_plural = "Ubicaciones de Almacén"
         unique_together = ['almacen', 'codigo']
         ordering = ['almacen', 'codigo']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['almacen'],
+                condition=models.Q(es_default_entrada=True),
+                name='uniq_ubicacion_default_entrada_por_almacen',
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        # Garantiza una sola default por almacén antes del UNIQUE parcial.
+        if self.es_default_entrada and self.almacen_id:
+            type(self).objects.filter(
+                almacen_id=self.almacen_id,
+                es_default_entrada=True,
+            ).exclude(pk=self.pk).update(es_default_entrada=False)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.codigo} - {self.almacen.nombre}"

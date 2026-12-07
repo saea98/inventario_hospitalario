@@ -45,19 +45,19 @@ class AlmacenAdmin(admin.ModelAdmin):
 @admin.register(UbicacionAlmacen)
 class UbicacionAlmacenAdmin(admin.ModelAdmin):
     list_display = [
-        'codigo', 'almacen', 'descripcion', 'nivel', 'pasillo', 
-        'rack', 'seccion', 'estado', 'activo'
+        'codigo', 'almacen', 'descripcion', 'nivel', 'pasillo',
+        'rack', 'seccion', 'estado', 'activo', 'es_default_entrada',
     ]
-    list_filter = ['activo', 'estado', 'almacen', 'nivel', 'pasillo']
+    list_filter = ['activo', 'es_default_entrada', 'estado', 'almacen', 'nivel', 'pasillo']
     search_fields = ['codigo', 'descripcion', 'almacen__nombre']
     ordering = ['almacen', 'codigo']
     
     fieldsets = (
         ('Información Principal', {
-            'fields': ('almacen', 'codigo', 'descripcion', 'activo')
+            'fields': ('almacen', 'codigo', 'descripcion', 'activo', 'es_default_entrada')
         }),
         ('Detalles de Ubicación', {
-            'fields': ('nivel', 'pasillo', 'rack', 'seccion'),
+            'fields': ('nivel', 'pasillo', 'rack', 'seccion', 'estado'),
             'classes': ('collapse',)
         }),
     )
