@@ -56,10 +56,10 @@ comparativo/worktrees.sh crear origin/main feature/mi-cambio
 Formato recomendado: custom (`-Fc`), más rápido de restaurar. Desde una máquina con acceso al servidor:
 
 ```bash
-docker run --rm -e PGPASSWORD postgres:17 pg_dump -Fc -h <host> -p <puerto> -U <usuario> inventario_bd > comparativo/respaldo/prod_AAAAMMDD.dump
+docker run --rm -e PGPASSWORD postgres:18 pg_dump -Fc -h <host> -p <puerto> -U <usuario> inventario_bd > comparativo/respaldo/prod_AAAAMMDD.dump
 ```
 
-- `pg_dump` debe ser de la misma versión que el servidor o más nueva. Si el servidor es más nuevo que 17, cambia la imagen (y define `PG_IMAGE=postgres:<versión>` en `comparativo/.env`).
+- `pg_dump` debe ser de la misma versión que el servidor o más nueva. Producción usa Postgres 18; si cambia de versión, ajusta la imagen (y define `PG_IMAGE=postgres:<versión>` en `comparativo/.env`).
 - `comparativo/respaldo/` está en `.gitignore`. **El respaldo contiene datos reales: no lo subas al repo ni lo compartas.**
 
 ### 3.3 Restaurar

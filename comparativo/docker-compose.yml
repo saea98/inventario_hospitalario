@@ -32,7 +32,7 @@ x-web-env: &web-env
 
 services:
   db:
-    image: ${PG_IMAGE:-postgres:17}
+    image: ${PG_IMAGE:-postgres:18}
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: comparativo
@@ -40,7 +40,7 @@ services:
     ports:
       - "127.0.0.1:${DB_PORT:-5440}:5432"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql   # Postgres 18 guarda los datos en un subdirectorio por versión
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 3s
