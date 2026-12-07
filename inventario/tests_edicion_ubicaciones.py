@@ -205,3 +205,17 @@ class VistaTests(EdicionUbicacionesBase):
         resp = self.client.get(reverse('editar_ubicaciones_lote', args=[self.lote.pk]))
         self.assertContains(resp, 'Reservado (pedidos)')
         self.assertEqual(resp.context['ubicaciones_actuales'][0].reservado_activo, 30)
+
+
+class ReporteUbicacionesVaciasTests(EdicionUbicacionesBase):
+    def test_ubicacion_que_queda_en_cero_con_asignaciones_aparece_vacia(self):
+        """A conserva su fila en 0 (tiene historial de surtido): el reporte la debe listar como vacía."""
+        self.reservar(self.lu_a, 10, surtido=True)
+        aplicar_edicion_ubicaciones(self.lote.pk, {}, [(self.ubi['B'].pk, 100)], [self.lu_a.pk], self.usuario)
+        self.assertTrue(LoteUbicacion.objects.filter(pk=self.lu_a.pk, cantidad=0).exists())
+
+        self.client.force_login(self.usuario)
+        resp = self.client.get(reverse('reporte_ubicaciones_vacias'))
+        codigos = {u['codigo'] for u in resp.context['page_obj']}
+        self.assertIn('A', codigos)
+        self.assertNotIn('B', codigos)
