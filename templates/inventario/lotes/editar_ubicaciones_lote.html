@@ -53,6 +53,7 @@
                                     <th>Código</th>
                                     <th>Descripción</th>
                                     <th>Cantidad</th>
+                                    <th title="Piezas apartadas por pedidos pendientes de surtir (LoteAsignado sin surtir)">Reservado (pedidos)</th>
                                     <th>Acciones</th>
                                 </tr>
                             </thead>
@@ -69,6 +70,15 @@
                                                    data-cantidad-input
                                                    class="form-control form-control-sm input-cantidad-ubicacion"
                                                    style="max-width: 100px;">
+                                        </td>
+                                        <td>
+                                            {% if ubicacion.reservado_activo %}
+                                                <span class="badge {% if ubicacion.reservado_activo > ubicacion.cantidad %}badge-danger bg-danger{% else %}badge-warning bg-warning text-dark{% endif %}">
+                                                    {{ ubicacion.reservado_activo }}
+                                                </span>
+                                            {% else %}
+                                                <span class="text-muted">0</span>
+                                            {% endif %}
                                         </td>
                                         <td>
                                             <label class="custom-control custom-checkbox">
@@ -89,6 +99,7 @@
                     <div class="alert alert-info mt-3">
                         <strong>Total Asignado:</strong> {{ total_cantidad }} unidades
                         <p class="small mb-0 mt-2 text-muted">Puede marcar <strong>Eliminar</strong> aunque la cantidad sea 0 (p. ej. ubicación vacía que desea quitar del lote).</p>
+                        <p class="small mb-0 mt-1 text-muted">Si una ubicación queda con menos piezas que lo reservado, las reservas se mueven a otras ubicaciones de este lote (primero a las que agregue o aumente en esta edición). Una ubicación con pedidos asignados no se borra: queda en 0 para conservar reservas e historial de surtido.</p>
                     </div>
                 {% else %}
                     <div class="alert alert-warning">

@@ -26,8 +26,10 @@ from .models import UbicacionAlmacen, LoteUbicacion, Almacen, Institucion
 @login_required
 def reporte_ubicaciones_vacias(request):
     """
-    Reporte de ubicaciones vacías (sin lotes asignados).
-    Muestra ubicaciones que no tienen ningún lote registrado.
+    Reporte de ubicaciones vacías (sin piezas de ningún lote).
+    Una ubicación cuyos lotes quedaron todos en 0 (por surtido o por edición
+    de ubicaciones, que conserva la fila si tiene asignaciones de pedidos)
+    también está vacía físicamente.
     """
     
     # Obtener todas las ubicaciones
@@ -41,7 +43,7 @@ def reporte_ubicaciones_vacias(request):
     
     for ubicacion in todas_ubicaciones:
         # Verificar si tiene lotes asignados
-        tiene_lotes = LoteUbicacion.objects.filter(ubicacion=ubicacion).exists()
+        tiene_lotes = LoteUbicacion.objects.filter(ubicacion=ubicacion, cantidad__gt=0).exists()
         
         if not tiene_lotes:
             ubicaciones_vacias.append({
@@ -130,7 +132,7 @@ def exportar_ubicaciones_vacias_excel(request):
     ubicaciones_vacias = []
     
     for ubicacion in todas_ubicaciones:
-        tiene_lotes = LoteUbicacion.objects.filter(ubicacion=ubicacion).exists()
+        tiene_lotes = LoteUbicacion.objects.filter(ubicacion=ubicacion, cantidad__gt=0).exists()
         
         if not tiene_lotes:
             ubicaciones_vacias.append({
@@ -269,7 +271,7 @@ def exportar_ubicaciones_vacias_pdf(request):
     ubicaciones_vacias = []
     
     for ubicacion in todas_ubicaciones:
-        tiene_lotes = LoteUbicacion.objects.filter(ubicacion=ubicacion).exists()
+        tiene_lotes = LoteUbicacion.objects.filter(ubicacion=ubicacion, cantidad__gt=0).exists()
         
         if not tiene_lotes:
             ubicaciones_vacias.append({
