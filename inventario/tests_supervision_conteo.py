@@ -76,6 +76,50 @@ class DiferenciasTests(SupervisionBase):
         self.assertEqual(r['cerradas_por_vuelta'], {1: 1, 2: 1, 3: 1})
 
 
+class LotesAlmacenTests(SupervisionBase):
+    def por_lote(self, numero='L1'):
+        filas = [f for f in ss.lotes_almacen(self.campana, self.almacen) if f.numero_lote == numero]
+        self.assertEqual(len(filas), 1, filas)
+        return filas[0]
+
+    def test_no_encontrado_en_ninguna_ubicacion(self):
+        self.contar([0, 0, 0])
+        f = self.por_lote()
+        self.assertEqual((f.estado, f.sistema, f.contado, f.diferencia), (ss.LOTE_NO_ENCONTRADO, 100, 0, -100))
+        self.assertEqual(f.ubicaciones_sistema, ['A'])
+
+    def test_no_encontrado_aunque_falten_vueltas(self):
+        self.tomar(self.ana)
+        self.terminar(self.ana, 1)
+        self.assertEqual(self.por_lote().estado, ss.LOTE_NO_ENCONTRADO)
+
+    def test_encontrado_en_otra_ubicacion(self):
+        self.contar([0, 0, 0])
+        self.contar([100, 100, 100], ubicacion=self.ubi['B'])
+        f = self.por_lote()
+        self.assertEqual((f.estado, f.contado, f.diferencia), (ss.LOTE_REUBICADO, 100, 0))
+        self.assertEqual(f.ubicaciones_encontrado, ['B'])
+
+    def test_en_conteo_faltante_y_nuevo(self):
+        self.contar([60, 60, 60])
+        self.tomar(self.ana, self.ubi['B'])
+        self.capturar(self.ana, 1, 30, ubicacion=self.ubi['B'])
+        self.terminar(self.ana, 1, self.ubi['B'])
+        self.assertEqual(self.por_lote().estado, ss.LOTE_EN_CONTEO)
+        for u, n in ((self.beto, 2), (self.caro, 3)):
+            self.tomar(u, self.ubi['B'])
+            self.capturar(u, n, 30, ubicacion=self.ubi['B'])
+            self.terminar(u, n, self.ubi['B'])
+        f = self.por_lote()
+        self.assertEqual((f.estado, f.contado, f.diferencia), (ss.LOTE_FALTANTE, 90, -10))
+        self.contar([5, 5, 5], ubicacion=self.ubi['C'], lote='NUEVO')
+        self.assertEqual(self.por_lote('NUEVO').estado, ss.LOTE_NUEVO)
+
+    def test_coincide(self):
+        self.contar([100, 100, 100], lote='0L1')
+        self.assertEqual(self.por_lote().estado, ss.LOTE_COINCIDE)
+
+
 class AccionesTests(SupervisionBase):
     def test_reabrir_ultima_vuelta(self):
         self.tomar(self.ana)
@@ -143,6 +187,7 @@ class VistasTests(SupervisionBase):
             ('conteo2027_supervision', {}),
             ('conteo2027_almacen', {'campana_id': self.campana.pk, 'almacen_id': self.almacen.pk}),
             ('conteo2027_diferencias', {'campana_id': self.campana.pk, 'almacen_id': self.almacen.pk}),
+            ('conteo2027_lotes', {'campana_id': self.campana.pk, 'almacen_id': self.almacen.pk}),
             ('conteo2027_ubicacion', {'campana_id': self.campana.pk, 'ubicacion_id': self.ubi['A'].pk}),
         ):
             r = self.client.get(reverse(nombre, kwargs=kw))
@@ -158,6 +203,18 @@ class VistasTests(SupervisionBase):
         ws = load_workbook(BytesIO(r.content))['Diferencias']
         self.assertEqual(ws['A2'].value, 'A')
         self.assertEqual([c.value for c in ws[2]][6:12], [100, 90, 90, 90, -10, 'Faltante'])
+
+    def test_lotes_no_encontrados(self):
+        self.contar([0, 0, 0])
+        url = reverse('conteo2027_lotes', args=[self.campana.pk, self.almacen.pk])
+        r = self.client.get(url)
+        self.assertContains(r, 'no se han encontrado en ninguna ubicación')
+        self.assertContains(r, 'al aplicar, estos lotes quedarán en 0')
+        r = self.client.get(reverse('conteo2027_almacen', args=[self.campana.pk, self.almacen.pk]))
+        self.assertContains(r, 'Ver lotes no encontrados')
+        r = self.client.get(url, {'formato': 'excel'})
+        ws = load_workbook(BytesIO(r.content))['Por lote']
+        self.assertEqual([c.value for c in ws[2]][4:10], [100, 0, -100, 'No encontrado', 'A', None])
 
     def test_liberar_desde_la_web(self):
         self.tomar(self.ana)

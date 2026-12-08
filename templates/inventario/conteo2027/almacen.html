@@ -9,6 +9,14 @@
         {{ campana.nombre }} › {{ ca.almacen.nombre }}
     </nav>
 
+    {% if no_encontrados %}
+    <div class="alert alert-danger small">
+        <i class="fas fa-exclamation-triangle"></i>
+        <strong>{{ no_encontrados }}</strong> lote(s) con existencia en el sistema no se han encontrado en ninguna ubicación.
+        <a href="{% url 'conteo2027_lotes' campana.pk ca.almacen_id %}">Ver lotes no encontrados</a>
+    </div>
+    {% endif %}
+
     <div class="row g-3 mb-4">
         <div class="col-md-3">
             <div class="card shadow h-100"><div class="card-body">
@@ -44,6 +52,7 @@
                     <div>{{ texto }}: <strong>{{ n }}</strong></div>
                 {% endfor %}
                 <a class="btn btn-sm btn-outline-danger mt-2" href="{% url 'conteo2027_diferencias' campana.pk ca.almacen_id %}">Ver diferencias</a>
+                <a class="btn btn-sm btn-outline-danger mt-2" href="{% url 'conteo2027_lotes' campana.pk ca.almacen_id %}">Por lote</a>
                 <a class="btn btn-sm btn-outline-dark mt-2" href="{% url 'conteo2027_aplicacion' campana.pk ca.almacen_id %}">Cerrar y aplicar</a>
             </div></div>
         </div>

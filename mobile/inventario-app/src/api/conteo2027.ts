@@ -31,6 +31,16 @@ export type LineaVuelta = {
 export type Producto = { id: number; clave_cnis: string; descripcion: string };
 export type LoteConocido = { numero_lote: string; fecha_caducidad: string | null; en_este_almacen: boolean };
 
+/** ¿El lote tecleado existe para la clave? Si no, lotes parecidos (sin cantidades). */
+export type VerificacionLote = { existe: boolean; lote: LoteConocido | null; parecidos: LoteConocido[] };
+
+/** Igual que el servidor: sin espacios, en mayúsculas y sin ceros a la izquierda ('000438' = '438'). */
+export function normalizarLote(numero: string): string {
+  const texto = (numero || '').replace(/\s+/g, '').toUpperCase();
+  if (!texto) return 'S/L';
+  return texto.replace(/^0+/, '') || '0';
+}
+
 export type CodigoInterpretado = {
   tipo: 'producto' | 'lote' | 'fechas' | 'desconocido';
   codigo: string;
@@ -89,6 +99,12 @@ export const conteoApi = {
   lotes: (token: string, productoId: number, almacenId: number) =>
     request<LoteConocido[]>(
       `/conteo2027/productos/${productoId}/lotes?${query({ almacen_id: almacenId })}`,
+      { token },
+    ),
+
+  verificarLote: (token: string, productoId: number, numeroLote: string, almacenId: number) =>
+    request<VerificacionLote>(
+      `/conteo2027/productos/${productoId}/lotes/verificar?${query({ numero_lote: numeroLote, almacen_id: almacenId })}`,
       { token },
     ),
 

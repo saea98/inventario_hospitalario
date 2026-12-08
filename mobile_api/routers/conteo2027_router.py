@@ -135,6 +135,13 @@ def lotes(producto_id: int, almacen_id: int = Query(...), user=Depends(get_curre
     return sc.lotes_conocidos(producto_id, almacen_id)
 
 
+@router.get('/productos/{producto_id}/lotes/verificar')
+def verificar_lote(producto_id: int, numero_lote: str = Query(''), almacen_id: int = Query(...),
+                   user=Depends(get_current_user)):
+    _puede(user)
+    return sc.verificar_lote(producto_id, numero_lote, almacen_id)
+
+
 @router.get('/codigos/interpretar')
 def interpretar(codigo: str = Query(..., min_length=1), almacen_id: int = Query(...), user=Depends(get_current_user)):
     _puede(user)

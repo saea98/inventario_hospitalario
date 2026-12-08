@@ -10,9 +10,11 @@ import {
   fechaDesdeTexto,
   fechaLegible,
   LoteConocido,
+  normalizarLote,
   nuevoIdCliente,
   Producto,
   textoDesdeFecha,
+  VerificacionLote,
 } from '../api/conteo2027';
 import { useAuth } from '../context/AuthContext';
 import { RootStackParamList } from '../navigation/types';
@@ -21,6 +23,9 @@ import { COLOR, estilos } from './estilos';
 import { LectorCodigo } from './LectorCodigo';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Conteo2027Captura'>;
+
+// Con más lotes que esto, la lista se recorta y el campo de lote sirve de filtro.
+const LOTES_A_LA_VISTA = 12;
 
 const entero = (t: string) => {
   const n = parseInt(t.replace(/\D/g, ''), 10);
@@ -47,6 +52,8 @@ export function CapturaScreen({ route, navigation }: Props) {
   const [lote, setLote] = useState('');
   const [caducidad, setCaducidad] = useState('');
   const [fabricacion, setFabricacion] = useState<string | null>(null);
+  // Resultado de verificar el lote tecleado, con el texto al que corresponde.
+  const [verificacion, setVerificacion] = useState<{ texto: string; r: VerificacionLote } | null>(null);
 
   const [cajas, setCajas] = useState('');
   const [porCaja, setPorCaja] = useState('');
@@ -77,6 +84,38 @@ export function CapturaScreen({ route, navigation }: Props) {
     }
     conteoApi.lotes(token, producto.id, almacenId).then(setLotes).catch(() => setLotes([]));
   }, [token, producto, almacenId]);
+
+  // Lote de la lista que corresponde a lo tecleado (mismo lote aunque cambien ceros o espacios).
+  const loteDeLista = useMemo(() => {
+    const norm = normalizarLote(lote);
+    return norm === 'S/L' ? null : lotes.find((l) => normalizarLote(l.numero_lote) === norm) ?? null;
+  }, [lote, lotes]);
+
+  // Lotes a la vista: los que contienen lo tecleado; sin texto, los primeros.
+  const lotesVisibles = useMemo(() => {
+    const norm = lote.trim() ? normalizarLote(lote) : '';
+    const filtrados = norm ? lotes.filter((l) => normalizarLote(l.numero_lote).includes(norm)) : lotes;
+    return filtrados.slice(0, LOTES_A_LA_VISTA);
+  }, [lote, lotes]);
+
+  // Lote tecleado que no está en la lista: se pregunta al servidor si existe (la lista puede estar recortada).
+  useEffect(() => {
+    const texto = lote.trim();
+    if (!token || !producto || !texto || loteDeLista) {
+      setVerificacion(null);
+      return;
+    }
+    const t = setTimeout(() => {
+      conteoApi
+        .verificarLote(token, producto.id, texto, almacenId)
+        .then((r) => setVerificacion({ texto, r }))
+        .catch(() => setVerificacion(null));
+    }, 500);
+    return () => clearTimeout(t);
+  }, [token, producto, lote, loteDeLista, almacenId]);
+
+  const verificacionActual = verificacion && verificacion.texto === lote.trim() ? verificacion.r : null;
+  const loteNuevo = Boolean(verificacionActual && !verificacionActual.existe);
 
   const caducidadIso = fechaDesdeTexto(caducidad);
   const total = entero(cajas) * entero(porCaja) + entero(sueltas);
@@ -136,12 +175,44 @@ export function CapturaScreen({ route, navigation }: Props) {
     setInterpretado(null);
     setUltimoLeido('');
     setCodigoSinAsociar('');
+    setVerificacion(null);
   };
 
-  const guardar = () => {
+  // Si el lote no está en la lista ni se verificó todavía, se pregunta antes de guardar.
+  // Sin red no se bloquea: la captura entra a la cola y el supervisor lo verá en Diferencias.
+  const esLoteNuevo = async (): Promise<boolean> => {
+    const texto = lote.trim();
+    if (!token || !producto || !texto || loteDeLista) return false;
+    if (verificacionActual) return !verificacionActual.existe;
+    try {
+      const r = await conteoApi.verificarLote(token, producto.id, texto, almacenId);
+      setVerificacion({ texto, r });
+      return !r.existe;
+    } catch {
+      return false;
+    }
+  };
+
+  const guardar = async () => {
     if (!producto) return Alert.alert('Falta la clave', 'Elige la clave CNIS del producto.');
     if (caducidad && !caducidadIso) return Alert.alert('Caducidad inválida', 'Escríbela como DD/MM/AAAA.');
     if (total <= 0) return Alert.alert('Falta la cantidad', 'Captura cajas × piezas por caja y/o piezas sueltas.');
+    if (await esLoteNuevo()) {
+      return Alert.alert(
+        'Lote nuevo',
+        `El lote ${lote.trim()} no existe en el sistema para ${producto.clave_cnis}. ` +
+          'Revisa la etiqueta: si es correcto, se dará de alta al aplicar el conteo.',
+        [
+          { text: 'Corregir', style: 'cancel' },
+          { text: 'Es correcto, guardar', onPress: registrar },
+        ],
+      );
+    }
+    registrar();
+  };
+
+  const registrar = () => {
+    if (!producto) return;
     const loteFinal = lote.trim() || 'S/L';
     const id = nuevoIdCliente();
     agregar({
@@ -274,9 +345,9 @@ export function CapturaScreen({ route, navigation }: Props) {
       {producto ? (
         <>
           <Text style={estilos.label}>Lote</Text>
-          {lotes.length ? (
+          {lotesVisibles.length ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-              {lotes.map((l) => (
+              {lotesVisibles.map((l) => (
                 <Pressable
                   key={l.numero_lote}
                   style={[estilos.chip, lote === l.numero_lote && estilos.chipActivo]}
@@ -298,8 +369,42 @@ export function CapturaScreen({ route, navigation }: Props) {
             value={lote}
             onChangeText={setLote}
           />
-          {lotes.some((l) => !l.en_este_almacen) ? (
+          {lotes.length > LOTES_A_LA_VISTA && !lote.trim() ? (
+            <Text style={estilos.sub}>
+              Se muestran {LOTES_A_LA_VISTA} de {lotes.length} lotes: escribe parte del lote para filtrar.
+            </Text>
+          ) : null}
+          {lotesVisibles.some((l) => !l.en_este_almacen) ? (
             <Text style={estilos.sub}>* Lote registrado en otro almacén.</Text>
+          ) : null}
+          {loteDeLista || verificacionActual?.existe ? (
+            <Text style={[estilos.sub, { marginTop: 4, color: COLOR }]}>
+              ✓ Lote registrado
+              {(loteDeLista ?? verificacionActual?.lote)?.en_este_almacen === false ? ' en otro almacén' : ''}
+            </Text>
+          ) : null}
+          {loteNuevo && verificacionActual ? (
+            <View style={[estilos.error, { marginTop: 8, marginBottom: 0 }]}>
+              <Text style={estilos.errorTexto}>
+                Este lote no existe en el sistema para esta clave. Revisa la etiqueta; si es correcto, se dará de alta
+                al aplicar el conteo.
+              </Text>
+              {verificacionActual.parecidos.length ? (
+                <>
+                  <Text style={[estilos.errorTexto, { marginTop: 6, fontWeight: '600' }]}>¿Quisiste decir?</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+                    {verificacionActual.parecidos.map((l) => (
+                      <Pressable key={l.numero_lote} style={estilos.chip} onPress={() => elegirLote(l)}>
+                        <Text style={estilos.chipTexto}>
+                          {l.numero_lote}
+                          {l.en_este_almacen ? '' : ' *'}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                </>
+              ) : null}
+            </View>
           ) : null}
 
           <Text style={estilos.label}>Caducidad (DD/MM/AAAA)</Text>

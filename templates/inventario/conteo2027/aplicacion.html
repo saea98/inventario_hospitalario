@@ -169,6 +169,13 @@
             {% else %}
             <form method="post" style="max-width: 640px">
                 {% csrf_token %}
+                {% if no_encontrados %}
+                <div class="alert alert-danger small mb-2">
+                    <strong>{{ no_encontrados }}</strong> lote(s) con existencia no se encontraron en ninguna ubicación; los que
+                    estén en ubicaciones completas quedarán en 0.
+                    <a href="{% url 'conteo2027_lotes' campana.pk ca.almacen_id %}">Revísalos antes de aplicar</a>.
+                </div>
+                {% endif %}
                 {% if resumen.ubicaciones_pendientes %}
                 <div class="form-check mb-2">
                     <input class="form-check-input" type="checkbox" name="incluir_pendientes" id="pend" value="1">

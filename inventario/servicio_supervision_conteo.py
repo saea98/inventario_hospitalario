@@ -402,3 +402,151 @@ def excel_diferencias(campana, almacen, filas: list):
     buf = BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+# ---------------------------------------------------------------- vista por lote (todo el almacén)
+#
+# Las diferencias por ubicación se llenan de ruido cuando el almacén se reacomodó antes de contar:
+# un lote que cambió de lugar sale faltante en una ubicación y sobrante en otra. Aquí se suma cada
+# clave + lote en todo el almacén para ver lo que importa para depurar: los lotes con existencia
+# que nadie ha encontrado en ninguna ubicación.
+
+LOTE_NO_ENCONTRADO = 'no_encontrado'
+LOTE_EN_CONTEO = 'en_conteo'
+LOTE_FALTANTE = 'faltante'
+LOTE_SOBRANTE = 'sobrante'
+LOTE_REUBICADO = 'reubicado'
+LOTE_COINCIDE = 'coincide'
+LOTE_NUEVO = 'nuevo'
+ESTADOS_LOTE = {
+    LOTE_NO_ENCONTRADO: 'No encontrado',
+    LOTE_EN_CONTEO: 'En conteo',
+    LOTE_FALTANTE: 'Faltante',
+    LOTE_SOBRANTE: 'Sobrante',
+    LOTE_REUBICADO: 'Completo en otra ubicación',
+    LOTE_COINCIDE: 'Coincide',
+    LOTE_NUEVO: 'No estaba en el sistema',
+}
+
+
+@dataclass
+class FilaLote:
+    producto_id: int
+    clave_cnis: str
+    descripcion: str
+    numero_lote: str
+    caducidad_sistema: Optional[date] = None
+    sistema: int = 0
+    contado: int = 0
+    # Códigos de ubicación: donde el sistema lo tenía y donde alguna vuelta terminada lo encontró.
+    ubicaciones_sistema: list = field(default_factory=list)
+    ubicaciones_encontrado: list = field(default_factory=list)
+    filas_pendientes: int = 0
+    estado: str = LOTE_EN_CONTEO
+
+    @property
+    def diferencia(self) -> int:
+        return self.contado - self.sistema
+
+    @property
+    def estado_texto(self) -> str:
+        return ESTADOS_LOTE[self.estado]
+
+
+def lotes_almacen(campana, almacen, filas_dif: list = None) -> list:
+    """Una fila por clave + lote en todo el almacén: sistema (foto) contra lo contado en cualquier ubicación.
+
+    Un lote es *no encontrado* si tenía existencia y ninguna vuelta terminada lo capturó en ninguna
+    ubicación. Mientras falten ubicaciones por contar puede aparecer todavía en otra.
+    """
+    if filas_dif is None:
+        filas_dif = diferencias(campana, almacen)
+    lotes = {}
+    for f in filas_dif:
+        clave = (f.producto_id, normalizar_lote(f.numero_lote))
+        fl = lotes.get(clave)
+        if fl is None:
+            fl = lotes[clave] = FilaLote(
+                producto_id=f.producto_id, clave_cnis=f.clave_cnis, descripcion=f.descripcion,
+                numero_lote=f.numero_lote, caducidad_sistema=f.caducidad_sistema)
+        if f.sistema:
+            fl.sistema += f.sistema
+            fl.ubicaciones_sistema.append(f.ubicacion_codigo)
+            if fl.caducidad_sistema is None:
+                fl.caducidad_sistema = f.caducidad_sistema
+        if any(c for c in f.conteos if c):
+            fl.ubicaciones_encontrado.append(f.ubicacion_codigo)
+        if f.estado == PENDIENTE:
+            fl.filas_pendientes += 1
+        else:
+            fl.contado += f.final or 0
+
+    for fl in lotes.values():
+        if fl.sistema and not fl.ubicaciones_encontrado:
+            fl.estado = LOTE_NO_ENCONTRADO
+        elif fl.filas_pendientes:
+            fl.estado = LOTE_EN_CONTEO
+        elif not fl.sistema:
+            fl.estado = LOTE_NUEVO
+        elif fl.contado == fl.sistema:
+            fl.estado = (LOTE_COINCIDE if set(fl.ubicaciones_encontrado) == set(fl.ubicaciones_sistema)
+                         else LOTE_REUBICADO)
+        else:
+            fl.estado = LOTE_FALTANTE if fl.contado < fl.sistema else LOTE_SOBRANTE
+    return sorted(lotes.values(), key=lambda fl: (fl.clave_cnis, fl.numero_lote))
+
+
+def resumen_lotes(filas: list) -> dict:
+    conteo = defaultdict(int)
+    for fl in filas:
+        conteo[fl.estado] += 1
+    return {e: conteo[e] for e in ESTADOS_LOTE}
+
+
+def excel_lotes(campana, almacen, filas: list, pendientes_almacen: int = 0):
+    """Libro con la vista por lote del almacén; devuelve bytes."""
+    from io import BytesIO
+
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Por lote'
+    ws.append(['Clave CNIS', 'Descripción', 'Lote', 'Caducidad sistema', 'Sistema', 'Contado',
+               'Diferencia', 'Estado', 'Ubicaciones en el sistema', 'Encontrado en'])
+    for c in ws[1]:
+        c.font = Font(bold=True, color='FFFFFF')
+        c.fill = PatternFill('solid', fgColor='0F766E')
+    rojo = PatternFill('solid', fgColor='FEE2E2')
+    amarillo = PatternFill('solid', fgColor='FEF3C7')
+    for fl in filas:
+        ws.append([fl.clave_cnis, fl.descripcion[:200], fl.numero_lote, fl.caducidad_sistema, fl.sistema,
+                   fl.contado, fl.diferencia, fl.estado_texto, ', '.join(fl.ubicaciones_sistema),
+                   ', '.join(fl.ubicaciones_encontrado)])
+        relleno = {LOTE_NO_ENCONTRADO: rojo, LOTE_FALTANTE: amarillo, LOTE_SOBRANTE: amarillo}.get(fl.estado)
+        if relleno:
+            for c in ws[ws.max_row]:
+                c.fill = relleno
+    for c in ws['D'][1:]:
+        c.number_format = 'DD/MM/YYYY'
+    for i, ancho in enumerate([18, 50, 14, 14, 10, 10, 11, 24, 30, 30], start=1):
+        ws.column_dimensions[get_column_letter(i)].width = ancho
+    ws.freeze_panes = 'A2'
+    ws.auto_filter.ref = ws.dimensions
+
+    r = wb.create_sheet('Resumen')
+    r.append(['Campaña', campana.nombre])
+    r.append(['Almacén', almacen.nombre])
+    r.append(['Generado', timezone.localtime().strftime('%d/%m/%Y %H:%M')])
+    r.append(['Ubicaciones con vueltas pendientes', pendientes_almacen])
+    r.append([])
+    for estado, n in resumen_lotes(filas).items():
+        r.append([ESTADOS_LOTE[estado], n])
+    r.column_dimensions['A'].width = 34
+    r.column_dimensions['B'].width = 30
+
+    buf = BytesIO()
+    wb.save(buf)
+    return buf.getvalue()

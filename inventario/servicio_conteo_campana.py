@@ -353,7 +353,7 @@ def buscar_productos(texto: str, limite: int = 30) -> list:
     return [{'id': p.pk, 'clave_cnis': p.clave_cnis, 'descripcion': (p.descripcion or '')[:160]} for p in filas]
 
 
-def lotes_conocidos(producto_id: int, almacen_id: int, limite: int = 40) -> list:
+def lotes_conocidos(producto_id: int, almacen_id: int, limite: int = 100) -> list:
     """Números de lote registrados de la clave, sin cantidades (para no romper el conteo ciego)."""
     from .models import Lote
     qs = Lote.objects.filter(producto_id=producto_id)
@@ -366,6 +366,57 @@ def lotes_conocidos(producto_id: int, almacen_id: int, limite: int = 40) -> list
          'en_este_almacen': l.pk in en_almacen}
         for l in lotes[:limite]
     ]
+
+
+# O/0 e I/1 se confunden al leer la etiqueta; guiones, puntos y espacios se omiten al teclear.
+_CONFUSIONES = str.maketrans('OI', '01')
+
+
+def _llave_parecido(numero) -> str:
+    texto = re.sub(r'[^0-9A-Z]', '', str(numero or '').upper()).translate(_CONFUSIONES)
+    return texto.lstrip('0') or '0'
+
+
+def _a_una_edicion(a: str, b: str) -> bool:
+    """True si `b` sale de `a` cambiando, quitando o agregando un solo carácter."""
+    if abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) == len(b):
+        return sum(x != y for x, y in zip(a, b)) <= 1
+    corto, largo = sorted((a, b), key=len)
+    return any(largo[:i] + largo[i + 1:] == corto for i in range(len(largo)))
+
+
+def verificar_lote(producto_id: int, numero_lote: str, almacen_id: int, limite: int = 5) -> dict:
+    """¿El lote tecleado existe para la clave? Si no, lotes parecidos (sin cantidades)."""
+    from .models import Lote
+
+    def dato(l, en_almacen):
+        return {'numero_lote': l.numero_lote,
+                'fecha_caducidad': l.fecha_caducidad.isoformat() if l.fecha_caducidad else None,
+                'en_este_almacen': l.pk in en_almacen}
+
+    if normalizar_lote(numero_lote) == 'S/L':
+        return {'existe': True, 'lote': None, 'parecidos': []}
+    qs = Lote.objects.filter(producto_id=producto_id)
+    en_almacen = set(qs.filter(ubicaciones_detalle__ubicacion__almacen_id=almacen_id).values_list('pk', flat=True))
+    lote = _lote_existente(producto_id, numero_lote)
+    if lote:
+        return {'existe': True, 'lote': dato(lote, en_almacen), 'parecidos': []}
+
+    llave = _llave_parecido(numero_lote)
+    parecidos, vistos = [], set()
+    for l in sorted(qs, key=lambda l: (l.pk not in en_almacen, l.numero_lote)):
+        otra = _llave_parecido(l.numero_lote)
+        norm = normalizar_lote(l.numero_lote)
+        if norm in vistos:
+            continue
+        if otra == llave or (len(llave) >= 4 and _a_una_edicion(llave, otra)):
+            vistos.add(norm)
+            parecidos.append(dato(l, en_almacen))
+            if len(parecidos) >= limite:
+                break
+    return {'existe': False, 'lote': None, 'parecidos': parecidos}
 
 
 PATRON_FECHAS_IMSS = re.compile(r'^(\d{8})(\d{8})(\d{1,6})$')
