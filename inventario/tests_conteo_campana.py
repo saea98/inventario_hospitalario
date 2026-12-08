@@ -162,6 +162,28 @@ class CapturaTests(ConteoBase):
             self.tomar(ajeno)
 
 
+class VerificarLoteTests(ConteoBase):
+    def verificar(self, numero):
+        return sc.verificar_lote(self.producto.pk, numero, self.almacen.pk)
+
+    def test_lote_existente_con_ceros_y_sin_lote(self):
+        r = self.verificar('0L1')
+        self.assertTrue(r['existe'])
+        self.assertEqual(r['lote']['numero_lote'], 'L1')
+        self.assertTrue(r['lote']['en_este_almacen'])
+        self.assertTrue(self.verificar('')['existe'])
+
+    def test_lote_nuevo_con_parecidos(self):
+        self.lote.numero_lote = 'AB-12345'
+        self.lote.save()
+        for tecleado in ('AB12345', 'A812345', 'AB 1234S', 'ABI2345', 'AB123456'):
+            r = self.verificar(tecleado)
+            self.assertFalse(r['existe'], tecleado)
+            self.assertEqual([p['numero_lote'] for p in r['parecidos']], ['AB-12345'], tecleado)
+        r = self.verificar('ZZ999')
+        self.assertEqual((r['existe'], r['parecidos']), (False, []))
+
+
 class CodigosTests(ConteoBase):
     def test_codigo_conocido_da_la_clave(self):
         CodigoBarrasProducto.objects.create(codigo='7501075725605', producto=self.producto, registrado_por=self.usuario)

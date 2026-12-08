@@ -67,6 +67,7 @@ def almacen(request, campana_id, almacen_id):
         'campana': campana,
         'resumen': ss.resumen_almacen(campana, ca.almacen),
         'resumen_dif': [(ss.ESTADOS_FILA[k], n) for k, n in ss.resumen_diferencias(filas_dif).items()],
+        'no_encontrados': ss.resumen_lotes(ss.lotes_almacen(campana, ca.almacen, filas_dif))[ss.LOTE_NO_ENCONTRADO],
         'pagina': pagina,
         'estado': estado,
         'q': q,
@@ -112,6 +113,47 @@ def diferencias(request, campana_id, almacen_id):
         'estado': estado,
         'q': request.GET.get('q', '').strip(),
         'rango_vueltas': range(1, campana.vueltas + 1),
+    })
+
+
+@solo_supervision
+def lotes(request, campana_id, almacen_id):
+    """Cada clave + lote sumado en todo el almacén; por omisión, los que nadie ha encontrado."""
+    ca = _campana_almacen(campana_id, almacen_id)
+    campana = ca.campana
+    filas = ss.lotes_almacen(campana, ca.almacen)
+    resumen = ss.resumen_lotes(filas)
+    r_alm = ss.resumen_almacen(campana, ca.almacen)
+    faltan = r_alm['ubicaciones_foto'] - r_alm['completas_foto']
+
+    estado = request.GET.get('estado', ss.LOTE_NO_ENCONTRADO)
+    q = request.GET.get('q', '').strip().upper()
+    if estado == 'con_diferencia':
+        filas = [f for f in filas if f.estado in (ss.LOTE_NO_ENCONTRADO, ss.LOTE_FALTANTE, ss.LOTE_SOBRANTE)]
+    elif estado in ss.ESTADOS_LOTE:
+        filas = [f for f in filas if f.estado == estado]
+    if q:
+        filas = [f for f in filas if q in f.clave_cnis.upper() or q in f.numero_lote.upper()
+                 or any(q in u.upper() for u in f.ubicaciones_sistema + f.ubicaciones_encontrado)]
+
+    if request.GET.get('formato') == 'excel':
+        nombre = f'lotes_conteo_{ca.almacen.codigo or ca.almacen.pk}_{timezone.localtime():%Y%m%d_%H%M}.xlsx'
+        resp = HttpResponse(
+            ss.excel_lotes(campana, ca.almacen, filas, faltan),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        resp['Content-Disposition'] = f'attachment; filename="{nombre}"'
+        return resp
+
+    return render(request, 'inventario/conteo2027/lotes.html', {
+        'ca': ca,
+        'campana': campana,
+        'opciones': [(k, t, resumen[k]) for k, t in ss.ESTADOS_LOTE.items()],
+        'pagina': Paginator(filas, 200).get_page(request.GET.get('page')),
+        'estado': estado,
+        'q': request.GET.get('q', '').strip(),
+        'faltan': faltan,
+        'no_encontrados': resumen[ss.LOTE_NO_ENCONTRADO],
     })
 
 
@@ -242,4 +284,6 @@ def aplicacion(request, campana_id, almacen_id):
         'pagina': Paginator(cambios, 200).get_page(request.GET.get('page')),
         'aplicaciones': AplicacionConteo.objects.filter(campana=campana, almacen=alm).select_related('usuario', 'revertida_por'),
         'puede_aplicar': puede_aplicar(request.user),
+        'no_encontrados': (ss.resumen_lotes(ss.lotes_almacen(campana, alm))[ss.LOTE_NO_ENCONTRADO]
+                           if plan else 0),
     })

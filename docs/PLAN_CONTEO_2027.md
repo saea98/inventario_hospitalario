@@ -258,3 +258,21 @@ Menú **Supervisión de conteo físico** → almacén → **Cerrar y aplicar**:
    que se crearon.
 5. Cuando todo esté bien, **liberar el almacén** en Congelamiento de inventario. Después ya
    no se puede revertir.
+
+### Conteo después de reacomodar el almacén (2026-12-08)
+
+Antes del conteo se reacomoda el almacén, así que los lotes pueden estar en otra ubicación que la del
+sistema. El conteo no cambia: en cada ubicación se captura lo que hay y, al aplicar, cada clave + lote
+toma el lote que ya existe y se le asigna esa ubicación; solo se da de alta un lote si no existe.
+Las existencias no cambian mientras se cuenta: todo se aplica junto al final, con la última vuelta.
+
+- **App: lote que no existe.** Si el lote tecleado no está registrado para la clave, la app lo avisa,
+  sugiere lotes parecidos (sin guiones o espacios, O/0, I/1, un carácter de diferencia) y pide
+  confirmar antes de guardar. Con muchos lotes, el campo de lote filtra la lista. Endpoint:
+  `GET /api/v1/conteo2027/productos/{id}/lotes/verificar?numero_lote=&almacen_id=`.
+- **Web: Por lote.** Supervisión → almacén → *Por lote* suma cada clave + lote en todo el almacén.
+  *No encontrado* = tenía existencia y ninguna vuelta terminada lo capturó en ninguna ubicación
+  (lista para depurar; con Excel). *Completo en otra ubicación* = la cantidad coincide pero cambió de
+  lugar. Avance y Aplicar muestran cuántos lotes no se han encontrado.
+- **Ubicaciones vacías.** Una ubicación que tenía existencia y quedó vacía por el reacomodo se debe
+  recorrer y terminar sin capturas; si no, queda pendiente y conserva su existencia al aplicar.

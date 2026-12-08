@@ -47,6 +47,7 @@
                             <td class="text-nowrap">
                                 <a class="btn btn-sm btn-primary" href="{% url 'conteo2027_almacen' f.campana.pk a.ca.almacen_id %}">Avance</a>
                                 <a class="btn btn-sm btn-outline-danger" href="{% url 'conteo2027_diferencias' f.campana.pk a.ca.almacen_id %}">Diferencias</a>
+                                <a class="btn btn-sm btn-outline-danger" href="{% url 'conteo2027_lotes' f.campana.pk a.ca.almacen_id %}">Por lote</a>
                                 <a class="btn btn-sm btn-outline-dark" href="{% url 'conteo2027_aplicacion' f.campana.pk a.ca.almacen_id %}">Aplicar</a>
                                 {% if a.ca.cerrado %}<span class="badge bg-dark">cerrado</span>{% endif %}
                             </td>
