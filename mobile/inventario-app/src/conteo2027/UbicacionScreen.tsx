@@ -1,4 +1,5 @@
-// Elegir la ubicación a contar: se teclea el código (o, en la fase 3, se lee la etiqueta).
+// Elegir la ubicación a contar: se teclea el código o se lee la etiqueta con la cámara.
+// Leer la etiqueta solo busca; para tomar la vuelta hay que tocar la ubicación.
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -8,6 +9,7 @@ import { conteoApi, UbicacionConteo } from '../api/conteo2027';
 import { useAuth } from '../context/AuthContext';
 import { RootStackParamList } from '../navigation/types';
 import { COLOR, estilos } from './estilos';
+import { LectorCodigo } from './LectorCodigo';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Conteo2027Ubicacion'>;
 
@@ -26,6 +28,7 @@ export function UbicacionScreen({ route, navigation }: Props) {
   const [cargando, setCargando] = useState(false);
   const [tomando, setTomando] = useState<number | null>(null);
   const [recarga, setRecarga] = useState(0);
+  const [camara, setCamara] = useState(false);
 
   useFocusEffect(useCallback(() => setRecarga((n) => n + 1), []));
 
@@ -77,6 +80,19 @@ export function UbicacionScreen({ route, navigation }: Props) {
         autoCorrect={false}
         value={texto}
         onChangeText={setTexto}
+      />
+      <Pressable style={estilos.botonSecundario} onPress={() => setCamara(true)}>
+        <Text style={estilos.botonTextoSecundario}>Leer etiqueta con la cámara</Text>
+      </Pressable>
+      <LectorCodigo
+        visible={camara}
+        titulo="Etiqueta de ubicación"
+        ayuda="Apunta al código de la etiqueta de la ubicación."
+        onCerrar={() => setCamara(false)}
+        onLeido={(c) => {
+          setCamara(false);
+          setTexto(c.toUpperCase());
+        }}
       />
       {cargando ? <ActivityIndicator style={{ marginTop: 12 }} color={COLOR} /> : null}
       <FlatList

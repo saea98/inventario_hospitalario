@@ -8,7 +8,9 @@ export default ({ config }) => {
     ...config,
     name: 'Inventario Conteo',
     slug: 'inventario-app',
-    version: '1.0.0',
+    // 1.1.0: agrega expo-camera (módulo nativo). Con runtimeVersion = appVersion,
+    // las builds 1.0.0 no reciben por OTA código que necesita la cámara.
+    version: '1.1.0',
     orientation: 'portrait',
     userInterfaceStyle: 'light',
     icon: './assets/icon.png',
@@ -43,6 +45,17 @@ export default ({ config }) => {
     runtimeVersion: {
       policy: 'appVersion',
     },
-    plugins: ['expo-secure-store', 'expo-updates'],
+    plugins: [
+      'expo-secure-store',
+      'expo-updates',
+      [
+        'expo-camera',
+        {
+          cameraPermission: 'La cámara se usa para leer los códigos de barras de las cajas y de las ubicaciones durante el conteo.',
+          microphonePermission: 'La app no graba audio.',
+          recordAudioAndroid: false,
+        },
+      ],
+    ],
   };
 };

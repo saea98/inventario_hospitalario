@@ -1,5 +1,5 @@
-// Captura de una clave + lote en la ubicación: código de la caja (teclado por
-// ahora; cámara en la fase 3), clave, lote, caducidad y cantidad.
+// Captura de una clave + lote en la ubicación: código de la caja (cámara o
+// teclado), clave, lote, caducidad y cantidad.
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
@@ -18,6 +18,7 @@ import { useAuth } from '../context/AuthContext';
 import { RootStackParamList } from '../navigation/types';
 import { useColaCapturas } from './ColaCapturas';
 import { COLOR, estilos } from './estilos';
+import { LectorCodigo } from './LectorCodigo';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Conteo2027Captura'>;
 
@@ -35,6 +36,8 @@ export function CapturaScreen({ route, navigation }: Props) {
   const [codigoSinAsociar, setCodigoSinAsociar] = useState('');
   const [interpretado, setInterpretado] = useState<CodigoInterpretado | null>(null);
   const [buscando, setBuscando] = useState(false);
+  const [camara, setCamara] = useState(false);
+  const [ultimoLeido, setUltimoLeido] = useState('');
 
   const [textoProducto, setTextoProducto] = useState('');
   const [productos, setProductos] = useState<Producto[]>([]);
@@ -95,12 +98,14 @@ export function CapturaScreen({ route, navigation }: Props) {
     if (l.fecha_caducidad) setCaducidad(textoDesdeFecha(l.fecha_caducidad));
   };
 
-  const interpretar = async () => {
-    if (!token || !codigo.trim()) return;
+  const interpretar = async (leido?: string) => {
+    const texto = (leido ?? codigo).trim();
+    if (!token || !texto) return;
     setBuscando(true);
     try {
-      const r = await conteoApi.interpretar(token, codigo.trim(), almacenId);
+      const r = await conteoApi.interpretar(token, texto, almacenId);
       setInterpretado(r);
+      setUltimoLeido(texto);
       if (r.tipo === 'producto' && r.productos[0]) {
         elegirProducto(r.productos[0]);
       } else if (r.tipo === 'lote' && r.lotes.length === 1) {
@@ -110,7 +115,7 @@ export function CapturaScreen({ route, navigation }: Props) {
         if (r.fecha_caducidad) setCaducidad(textoDesdeFecha(r.fecha_caducidad));
         setFabricacion(r.fecha_fabricacion);
       } else if (r.tipo === 'desconocido') {
-        setCodigoSinAsociar(codigo.trim());
+        setCodigoSinAsociar(texto);
       }
       setCodigo('');
     } catch (e) {
@@ -129,6 +134,7 @@ export function CapturaScreen({ route, navigation }: Props) {
     setPorCaja('');
     setSueltas('');
     setInterpretado(null);
+    setUltimoLeido('');
     setCodigoSinAsociar('');
   };
 
@@ -179,14 +185,37 @@ export function CapturaScreen({ route, navigation }: Props) {
           autoCorrect={false}
           value={codigo}
           onChangeText={setCodigo}
-          onSubmitEditing={interpretar}
+          onSubmitEditing={() => interpretar()}
           returnKeyType="search"
         />
-        <Pressable style={[estilos.boton, { marginTop: 0, paddingHorizontal: 16 }]} onPress={interpretar}>
+        <Pressable style={[estilos.boton, { marginTop: 0, paddingHorizontal: 16 }]} onPress={() => interpretar()}>
           {buscando ? <ActivityIndicator color="#fff" /> : <Text style={estilos.botonTexto}>Leer</Text>}
         </Pressable>
       </View>
-      {interpretado?.mensaje ? <Text style={[estilos.sub, { marginTop: 6 }]}>{interpretado.mensaje}</Text> : null}
+      <Pressable style={estilos.botonSecundario} disabled={buscando} onPress={() => setCamara(true)}>
+        <Text style={estilos.botonTextoSecundario}>Escanear con la cámara</Text>
+      </Pressable>
+      <LectorCodigo
+        visible={camara}
+        titulo="Código de la caja"
+        ayuda="Lee el código del lote, el de fechas o el de producto; uno a la vez."
+        onCerrar={() => setCamara(false)}
+        onLeido={(c) => {
+          setCamara(false);
+          interpretar(c);
+        }}
+      />
+      {interpretado ? (
+        <Text style={[estilos.sub, { marginTop: 6 }]}>
+          Leído: {ultimoLeido}
+          {interpretado.mensaje ? ` · ${interpretado.mensaje}` : ''}
+        </Text>
+      ) : null}
+      {codigoSinAsociar && producto ? (
+        <Text style={[estilos.sub, { marginTop: 6 }]}>
+          El código {codigoSinAsociar} quedará asociado a {producto.clave_cnis} al guardar.
+        </Text>
+      ) : null}
       {interpretado?.tipo === 'lote' && interpretado.lotes.length > 1 && !producto ? (
         <View style={{ marginTop: 8 }}>
           <Text style={estilos.sub}>Ese lote existe en varias claves. Elige la correcta:</Text>
