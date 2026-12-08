@@ -214,3 +214,68 @@ class RequestLoggingMiddleware:
         response = self.get_response(request)
         
         return response
+
+
+class CongelamientoInventarioMiddleware:
+    """
+    Mientras algún almacén está congelado (conteo físico):
+    - las peticiones que modifican (POST/PUT/PATCH/DELETE) corren en una sola
+      transacción, para que un rechazo del candado de la base no deje cambios a
+      medias;
+    - si el candado rechazó un movimiento, se deshace todo y se muestra un aviso
+      claro en lugar de un error 500 o de un mensaje de éxito engañoso.
+    Sin congelamientos activos no cambia nada.
+    """
+
+    METODOS = ('POST', 'PUT', 'PATCH', 'DELETE')
+
+    class _Rechazado(Exception):
+        def __init__(self, almacen):
+            self.almacen = almacen
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        from django.db import transaction
+        from . import servicio_congelamiento as sc
+
+        if request.method not in self.METODOS or not sc.hay_congelamiento_activo():
+            return self.get_response(request)
+
+        sc.limpiar_avisos_bd()
+        try:
+            with transaction.atomic():
+                response = self.get_response(request)
+                almacen = sc.almacen_en_avisos_bd()
+                if almacen is not None:
+                    raise self._Rechazado(almacen)
+            return response
+        except self._Rechazado as exc:
+            return self._respuesta_rechazo(request, exc.almacen)
+        except Exception as exc:
+            almacen = sc.almacen_en_error(exc) or sc.almacen_en_avisos_bd()
+            if almacen is None:
+                raise
+            return self._respuesta_rechazo(request, almacen)
+
+    def _respuesta_rechazo(self, request, almacen):
+        from django.contrib import messages
+        from django.http import HttpResponseRedirect, JsonResponse
+        from django.utils.http import url_has_allowed_host_and_scheme
+        from .servicio_congelamiento import mensaje_congelado
+
+        texto = mensaje_congelado(almacen)
+        acepta = request.headers.get('Accept', '')
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest' or 'application/json' in acepta:
+            return JsonResponse({'success': False, 'error': texto, 'congelado': True}, status=423)
+
+        # Lo que la vista haya avisado (éxito o el error técnico de la base) ya no
+        # aplica: se descartan los mensajes de esta petición y queda solo el aviso.
+        for _ in messages.get_messages(request):
+            pass
+        messages.error(request, texto)
+        destino = request.META.get('HTTP_REFERER') or '/'
+        if not url_has_allowed_host_and_scheme(destino, allowed_hosts={request.get_host()}):
+            destino = '/'
+        return HttpResponseRedirect(destino)

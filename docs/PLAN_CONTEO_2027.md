@@ -118,32 +118,31 @@ aplicación real, todo en una transacción:
 
 Se prueba primero en el ambiente comparativo con el respaldo real.
 
+## Decisiones tomadas (2026-12-07)
+
+- **Se congela el almacén** desde el conteo hasta la aplicación (prevista
+  alrededor del 7 de enero de 2027). Implementado: ver "Congelamiento de
+  inventario".
+- **Lo no encontrado queda en 0** al aplicar. Se aplica a las ubicaciones que
+  completaron las 3 vueltas; las ubicaciones sin contar no se tocan y salen en
+  un reporte.
+
 ## Decisiones abiertas
 
-1. **¿Se congela el almacén durante el conteo?** Si hay entradas o surtidos
-   entre el conteo y la aplicación, poner la vuelta 3 tal cual borra esos
-   movimientos. Opciones: (a) congelar el almacén en la ventana de conteo,
-   como un cierre de año; (b) aplicar vuelta 3 + movimientos posteriores a la
-   fecha de corte de cada ubicación. Recomiendo (a); (b) es posible pero más
-   delicado.
-2. **Alcance de "no contado":** ¿lo que el sistema tiene en una ubicación y
-   nadie encontró queda en 0 al aplicar? Recomiendo: sí, pero solo en
-   ubicaciones que completaron las 3 vueltas. Las ubicaciones no contadas no
-   se tocan y aparecen en un reporte.
-3. **¿Siempre 3 vueltas?** ¿Aunque 1 y 2 coincidan? ¿Personas distintas en
+1. **¿Siempre 3 vueltas?** ¿Aunque 1 y 2 coincidan? ¿Personas distintas en
    cada vuelta?
-4. **Equipo y red:** ¿celulares con cámara, lectores Zebra o ambos? ¿Hay buena
+2. **Equipo y red:** ¿celulares con cámara, lectores Zebra o ambos? ¿Hay buena
    señal de WiFi o datos en los almacenes?
-5. **Códigos en las cajas:** ¿traen GS1 (DataMatrix con lote y caducidad) o
+3. **Códigos en las cajas:** ¿traen GS1 (DataMatrix con lote y caducidad) o
    solo EAN-13? Unas fotos de etiquetas reales ayudan a definir el lector.
-6. **Vallejo:** ¿se cuenta por ubicación física real (y el conteo reubica lo de
+4. **Vallejo:** ¿se cuenta por ubicación física real (y el conteo reubica lo de
    `V01.00.00`) o todo como una sola ubicación?
 
 ## Fases
 
 | Fase | Contenido | Se puede probar con |
 |---|---|---|
-| 0 | Ubicación default de entrada: **hecho** (`cc5322a`). Pendiente: reubicar los 45 lotes de Vallejo que están en `staging` de Central | Reporte de los 45 lotes y verificación física |
+| 0 | Congelamiento de inventario por almacén: **hecho** (migración `0114`). Ubicación default de entrada: **hecho** (`cc5322a`). Pendiente: reubicar los 45 lotes de Vallejo que están en `staging` de Central | Reporte de los 45 lotes y verificación física |
 | 1 | Modelos de campaña y líneas, foto del sistema, permisos, API de captura | Pruebas automáticas |
 | 2 | App: campaña, ubicación, captura manual, cola de reintentos | Emulador + ambiente comparativo |
 | 3 | Lectura de códigos: QR de ubicación, GS1 de producto, tabla GTIN → CNIS, etiquetas | Etiquetas reales |
@@ -170,3 +169,30 @@ Consecuencias para el conteo:
   Central no los va a encontrar (quedarían en 0) y el de Vallejo los
   registraría como nuevos. Conviene reubicarlos antes de la campaña o que la
   aplicación los trate como traslado entre almacenes.
+
+## Congelamiento de inventario
+
+Implementado en la migración `0114` (pantalla **Gestión de Inventario →
+Congelamiento de inventario**, para Administrador y Supervisión).
+
+- Se congela por almacén, con motivo y fin previsto (informativo). Se libera
+  con motivo. Queda historial de quién congeló y liberó, y cuándo.
+- **Candado en la base de datos:** un trigger en `inventario_loteubicacion`
+  rechaza cualquier cambio de existencia física en ubicaciones de un almacén
+  congelado: entradas de proveedor o transferencia, surtidos, ajustes, conteos
+  que ajustan (app móvil actual), edición de ubicaciones, cargas masivas y
+  scripts. No depende de revisar cada pantalla.
+- **Sí se permite:** registrar llegadas, generar pedidos y reservas (no mueven
+  piezas) y cualquier movimiento en almacenes no congelados.
+- **Avisos:** barra amarilla en todas las páginas con los almacenes congelados.
+  Si alguien intenta mover existencias, no se guarda nada de esa operación y ve
+  un mensaje claro (la petición entera corre en una transacción mientras haya
+  algún congelamiento). La app móvil recibe HTTP 423 con el mismo mensaje.
+- **Aplicación del conteo:** podrá saltar el candado solo dentro de su
+  transacción con `permitir_movimientos_en_congelamiento()`.
+- **Pendiente conocido:** cambios directos a `Lote.cantidad_disponible` sin
+  tocar ubicaciones no se bloquean; la aplicación del conteo los corrige al
+  sincronizar cada lote.
+- Probado con el respaldo 07/12: con Central congelado se bloquean la
+  aprobación de llegadas, el conteo móvil y la edición web; Vallejo opera
+  normal. Costo del trigger: ~20 µs por fila.

@@ -1,0 +1,102 @@
+{% extends 'base.html' %}
+
+{% block page_title %}Congelamiento de inventario{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="alert alert-info">
+        <i class="fas fa-info-circle"></i>
+        Con el almacén congelado <strong>no se pueden mover existencias</strong>: entradas de proveedor o
+        transferencia, surtidos, ajustes, conteos que ajustan y edición de ubicaciones quedan bloqueados.
+        Sí se pueden registrar llegadas y generar pedidos y reservas; se surten al liberar el almacén.
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">Almacenes con existencias</h6>
+        </div>
+        <div class="card-body table-responsive">
+            <table class="table table-sm align-middle">
+                <thead>
+                    <tr>
+                        <th>Almacén</th>
+                        <th>Código</th>
+                        <th>Estado</th>
+                        <th>Detalle</th>
+                        <th style="min-width: 420px">Acción</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for f in filas %}
+                    <tr class="{% if f.congelamiento %}table-warning{% endif %}">
+                        <td>{{ f.almacen.nombre }}</td>
+                        <td>{{ f.almacen.codigo }}</td>
+                        <td>
+                            {% if f.congelamiento %}
+                                <span class="badge bg-warning text-dark"><i class="fas fa-snowflake"></i> Congelado</span>
+                            {% else %}
+                                <span class="badge bg-success">Operando</span>
+                            {% endif %}
+                        </td>
+                        <td class="small">
+                            {% if f.congelamiento %}
+                                Desde {{ f.congelamiento.fecha_inicio|date:"d/m/Y H:i" }} por {{ f.congelamiento.usuario_inicio }}<br>
+                                {{ f.congelamiento.motivo }}
+                                {% if f.congelamiento.fin_previsto %}<br>Fin previsto: {{ f.congelamiento.fin_previsto|date:"d/m/Y" }}{% endif %}
+                            {% endif %}
+                        </td>
+                        <td>
+                            <form method="post" class="d-flex gap-2"
+                                  onsubmit="return confirm('{% if f.congelamiento %}¿Liberar{% else %}¿Congelar{% endif %} el almacén {{ f.almacen.nombre|escapejs }}?');">
+                                {% csrf_token %}
+                                <input type="hidden" name="almacen_id" value="{{ f.almacen.pk }}">
+                                {% if f.congelamiento %}
+                                    <input type="hidden" name="accion" value="descongelar">
+                                    <input type="text" name="motivo" class="form-control form-control-sm" placeholder="Motivo de la liberación" required>
+                                    <button class="btn btn-sm btn-success text-nowrap"><i class="fas fa-unlock"></i> Liberar</button>
+                                {% else %}
+                                    <input type="hidden" name="accion" value="congelar">
+                                    <input type="text" name="motivo" class="form-control form-control-sm" placeholder="Motivo (ej. Conteo físico inicial 2027)" required>
+                                    <input type="date" name="fin_previsto" class="form-control form-control-sm" title="Fin previsto (opcional)" style="max-width: 150px">
+                                    <button class="btn btn-sm btn-warning text-nowrap"><i class="fas fa-snowflake"></i> Congelar</button>
+                                {% endif %}
+                            </form>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="5" class="text-muted">No hay almacenes con existencias.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">Historial</h6>
+        </div>
+        <div class="card-body table-responsive">
+            <table class="table table-sm small">
+                <thead>
+                    <tr><th>Almacén</th><th>Congelado</th><th>Por</th><th>Motivo</th><th>Liberado</th><th>Por</th><th>Motivo</th></tr>
+                </thead>
+                <tbody>
+                {% for h in historial %}
+                    <tr>
+                        <td>{{ h.almacen.nombre }}</td>
+                        <td>{{ h.fecha_inicio|date:"d/m/Y H:i" }}</td>
+                        <td>{{ h.usuario_inicio }}</td>
+                        <td>{{ h.motivo }}</td>
+                        <td>{% if h.fecha_fin %}{{ h.fecha_fin|date:"d/m/Y H:i" }}{% else %}<em>Activo</em>{% endif %}</td>
+                        <td>{{ h.usuario_fin|default:"" }}</td>
+                        <td>{{ h.motivo_fin }}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="7" class="text-muted">Sin registros.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

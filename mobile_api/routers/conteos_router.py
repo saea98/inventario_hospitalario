@@ -19,6 +19,11 @@ router = APIRouter(prefix='/conteos', tags=['conteos'])
 
 
 def _http_error(exc: Exception) -> HTTPException:
+    from inventario.servicio_congelamiento import almacen_en_error, mensaje_congelado
+
+    almacen = almacen_en_error(exc)
+    if almacen is not None:
+        return HTTPException(status_code=423, detail=mensaje_congelado(almacen))
     if isinstance(exc, PermissionError):
         return HTTPException(status_code=403, detail=str(exc))
     return HTTPException(status_code=400, detail=str(exc))

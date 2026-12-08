@@ -73,3 +73,11 @@ def permisos_usuario(request):
         permisos['es_administrador'] = 'Administrador' in grupos or request.user.is_staff
     
     return {'permisos': permisos}
+
+
+def congelamiento_inventario(request):
+    """Almacenes congelados por conteo físico, para el aviso en todas las páginas."""
+    if not getattr(request, 'user', None) or not request.user.is_authenticated:
+        return {}
+    from .servicio_congelamiento import congelamientos_activos
+    return {'almacenes_congelados': list(congelamientos_activos())}

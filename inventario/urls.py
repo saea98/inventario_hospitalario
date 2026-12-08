@@ -9,6 +9,7 @@ from .views_carga_masiva import (
     carga_masiva_lotes, carga_masiva_resultado, carga_masiva_ubicaciones_almacen,
     carga_masiva_ordenes_suministro, carga_masiva_ordenes_resultado
 )
+from . import views_congelamiento
 from .views_reporte_ubicaciones_vacias import reporte_ubicaciones_vacias, exportar_ubicaciones_vacias_excel, exportar_ubicaciones_vacias_pdf
 from .views_ubicaciones_almacen import lista_ubicaciones_almacen, crear_ubicacion_almacen, editar_ubicacion_almacen
 from .views_reporte_inventario_detallado import (
@@ -57,6 +58,7 @@ urlpatterns = [
     path('lotes/<int:pk>/', views.detalle_lote, name='detalle_lote'),
     path('lotes/<int:pk>/editar/', views.editar_lote, name='editar_lote'),
     path('lotes/<int:pk>/editar-ubicaciones/', views.editar_ubicaciones_lote, name='editar_ubicaciones_lote'),
+    path('inventario/congelamiento/', views_congelamiento.congelamiento_inventario, name='congelamiento_inventario'),
     path('lotes/<int:pk>/eliminar/', views.eliminar_lote, name='eliminar_lote'),
     path('lotes/<int:pk>/marcar-caducado/', views.marcar_lote_caducado, name='marcar_lote_caducado'),
     path('lotes/<int:pk>/crear-alerta/', views.crear_alerta_lote, name='crear_alerta_lote'),

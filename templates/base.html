@@ -266,6 +266,15 @@
                 <div class="btn-toolbar mb-2 mb-md-0">{% block page_actions %}{% endblock %}</div>
             </div>
 
+            {% if almacenes_congelados %}
+                <div class="alert alert-warning no-print" role="alert">
+                    <i class="fas fa-snowflake"></i>
+                    <strong>Inventario congelado por conteo físico:</strong>
+                    {% for c in almacenes_congelados %}{{ c.almacen.nombre }}{% if c.fin_previsto %} (hasta {{ c.fin_previsto|date:"d/m/Y" }}){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}.
+                    No se pueden mover existencias en {% if almacenes_congelados|length > 1 %}esos almacenes{% else %}ese almacén{% endif %}.
+                </div>
+            {% endif %}
+
             {% if messages %}
                 {% for message in messages %}
                     <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
