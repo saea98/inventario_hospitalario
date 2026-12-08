@@ -21,7 +21,13 @@ type RequestOptions = {
   body?: unknown;
 };
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+export class ApiError extends Error {
+  constructor(message: string, public status: number) {
+    super(message);
+  }
+}
+
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
   };
@@ -41,7 +47,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const detail = (data as { detail?: string }).detail || 'Error en la solicitud';
-    throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+    throw new ApiError(typeof detail === 'string' ? detail : JSON.stringify(detail), response.status);
   }
   return data as T;
 }

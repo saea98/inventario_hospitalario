@@ -65,6 +65,10 @@ export function LocationScreen({ navigation }: Props) {
         </Pressable>
       </View>
 
+      <Pressable style={styles.conteo2027} onPress={() => navigation.navigate('Conteo2027Campanas')}>
+        <Text style={styles.conteo2027Texto}>Conteo físico 2027 (3 vueltas)</Text>
+      </Pressable>
+
       {almacenes.length === 0 ? (
         <Text style={styles.empty}>Su usuario no tiene almacén asignado. Contacte al administrador.</Text>
       ) : almacenes.length > 1 ? (
@@ -165,4 +169,6 @@ const styles = StyleSheet.create({
   rowTitle: { fontSize: 16, fontWeight: '600', color: '#0f172a' },
   rowSub: { color: '#64748b', marginTop: 4 },
   empty: { textAlign: 'center', color: '#94a3b8', marginTop: 24 },
+  conteo2027: { backgroundColor: '#0f766e', padding: 14, borderRadius: 10, marginBottom: 16, alignItems: 'center' },
+  conteo2027Texto: { color: '#fff', fontWeight: '700', fontSize: 16 },
 });

@@ -5,7 +5,7 @@ from mobile_api.django_setup import setup_django
 
 setup_django()
 
-from mobile_api.routers import auth_router, conteos_router, interop_router
+from mobile_api.routers import auth_router, conteo2027_router, conteos_router, interop_router
 
 app = FastAPI(
     title='Inventario Hospitalario — API v1',
@@ -29,6 +29,7 @@ app.add_middleware(
 
 app.include_router(auth_router.router)
 app.include_router(conteos_router.router)
+app.include_router(conteo2027_router.router)
 app.include_router(interop_router.router)
 
 

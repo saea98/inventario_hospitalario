@@ -474,3 +474,90 @@ class CongelamientoInventarioAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+# ---------------------------------------------------------------- Conteo físico por campaña (fase 1: admin mínimo)
+from .conteo_campana_models import (  # noqa: E402
+    CampanaAlmacen, CampanaConteo, CapturaConteo, CodigoBarrasProducto, LineaConteo, UbicacionVuelta,
+)
+
+
+class CampanaAlmacenInline(admin.TabularInline):
+    model = CampanaAlmacen
+    extra = 1
+    fields = ('almacen', 'fecha_inicio', 'iniciado_por')
+    readonly_fields = ('fecha_inicio', 'iniciado_por')
+
+
+@admin.register(CampanaConteo)
+class CampanaConteoAdmin(admin.ModelAdmin):
+    list_display = ('nombre', 'estado', 'vueltas', 'usuarios_distintos', 'creada_por', 'fecha_creacion')
+    list_filter = ('estado',)
+    readonly_fields = ('estado', 'creada_por', 'fecha_creacion', 'fecha_cierre', 'cerrada_por')
+    inlines = [CampanaAlmacenInline]
+    actions = ['iniciar_almacenes']
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            obj.creada_por = request.user
+        super().save_model(request, obj, form, change)
+
+    @admin.action(description='Iniciar almacenes pendientes (toma la foto del sistema; el almacén debe estar congelado)')
+    def iniciar_almacenes(self, request, queryset):
+        from .servicio_conteo_campana import ConteoInvalido, iniciar_almacen
+        for campana in queryset:
+            for ca in campana.almacenes.filter(fecha_inicio__isnull=True).select_related('almacen'):
+                try:
+                    n = iniciar_almacen(campana, ca.almacen, request.user)
+                    self.message_user(request, f'{campana} / {ca.almacen.nombre}: iniciado, {n} claves en la foto.')
+                except ConteoInvalido as exc:
+                    self.message_user(request, f'{campana} / {ca.almacen.nombre}: {exc}', level='error')
+
+
+@admin.register(UbicacionVuelta)
+class UbicacionVueltaAdmin(admin.ModelAdmin):
+    list_display = ('campana', 'ubicacion', 'vuelta', 'usuario', 'fecha_inicio', 'fecha_cierre')
+    list_filter = ('campana', 'vuelta', 'ubicacion__almacen')
+    search_fields = ('ubicacion__codigo', 'usuario__username')
+
+    def has_add_permission(self, request):
+        return False
+
+
+@admin.register(LineaConteo)
+class LineaConteoAdmin(admin.ModelAdmin):
+    list_display = ('campana', 'ubicacion', 'producto', 'numero_lote', 'fecha_caducidad',
+                    'cantidad_1', 'cantidad_2', 'cantidad_3', 'lote')
+    list_filter = ('campana', 'ubicacion__almacen')
+    search_fields = ('ubicacion__codigo', 'producto__clave_cnis', 'numero_lote')
+    readonly_fields = [f.name for f in LineaConteo._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+
+@admin.register(CapturaConteo)
+class CapturaConteoAdmin(admin.ModelAdmin):
+    list_display = ('linea', 'vuelta', 'cantidad', 'detalle', 'usuario', 'fecha', 'anulada')
+    list_filter = ('vuelta', 'anulada', 'linea__campana')
+    search_fields = ('linea__ubicacion__codigo', 'linea__producto__clave_cnis', 'linea__numero_lote', 'usuario__username')
+    readonly_fields = [f.name for f in CapturaConteo._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(CodigoBarrasProducto)
+class CodigoBarrasProductoAdmin(admin.ModelAdmin):
+    list_display = ('codigo', 'producto', 'registrado_por', 'fecha', 'usos')
+    search_fields = ('codigo', 'producto__clave_cnis', 'producto__descripcion')
+    raw_id_fields = ('producto',)
+    readonly_fields = ('registrado_por', 'fecha', 'usos')
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            obj.registrado_por = request.user
+        super().save_model(request, obj, form, change)
