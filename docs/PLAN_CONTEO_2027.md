@@ -1,0 +1,172 @@
+# Plan: conteo físico 2027 desde la app móvil
+
+**Estado:** propuesta, pendiente de decisiones (ver "Decisiones abiertas")
+**Rama:** `modulo_conteo2027`
+**Fecha:** 2026-12-07
+
+## Objetivo
+
+Contar las existencias de cada almacén, ubicación por ubicación, con la llave
+**CNIS + lote + ubicación**, desde la app móvil. Cada clave se cuenta 3 veces;
+el **tercer conteo** es la existencia inicial de 2027. Ese resultado **no toca
+el inventario** hasta que un supervisor o administrador ordena aplicarlo.
+
+## Qué existe hoy
+
+| Pieza | Situación | Uso para el conteo 2027 |
+|---|---|---|
+| App móvil `mobile/inventario-app` (Expo 52, React Native) | Login, almacén, ubicación, lotes de la ubicación, conteo, alta de lote | Base de las pantallas nuevas |
+| API `mobile_api` (FastAPI montada en Django) | Router `/conteos`, permisos por almacén del usuario | Se agrega un router nuevo |
+| `conteo_mobile_services.py` | **Ajusta el inventario en el momento** y copia un solo valor a los 3 conteos | No sirve: el conteo 2027 no debe tocar existencias |
+| `RegistroConteoFisico` | Uno por `LoteUbicacion` (OneToOne), sin periodo; 6,256 registros de ene–jul 2026 | No sirve: no permite un segundo levantamiento ni guarda quién contó cada vuelta |
+| Catálogo `UbicacionAlmacen` | Almacén + código; 4,512 activas en Central, 1,987 en Vallejo | Fuente de ubicaciones a contar |
+| Códigos de barras | **No hay** campo de código de barras en `Producto` ni en `Lote`; la app no usa cámara | Hay que agregarlo |
+
+Datos del respaldo 07/12/2026: de 405 almacenes solo 5 tienen existencias.
+
+| Almacén | Ubicaciones con piezas | Claves lote-ubicación | Piezas |
+|---|---|---|---|
+| Central | 1,746 | 5,687 | 8.9 M |
+| Vallejo | 6 | 704 | 5.5 M |
+| Dental-Laboratorio | 75 | 259 | 688 K |
+| Alto-Costo | 99 | 1,839 | 134 K |
+| Jaula4 | 5 | 52 | 51 K |
+
+**Ojo con Vallejo:** 699 claves (5.47 M piezas) están en una sola ubicación,
+`V01.00.00`, aunque el catálogo tiene 1,987 ubicaciones. Si se cuenta por
+ubicación física real, el conteo sirve también para reubicar ese inventario
+(ver "Aplicación").
+
+## Diseño propuesto
+
+### 1. Campaña de conteo (modelo nuevo)
+
+`CampanaConteo`: nombre ("Inicial 2027"), almacenes incluidos, fecha de corte,
+estado `PREPARACION → EN_CONTEO → CERRADA → APLICADA` (o `CANCELADA`), quién la
+abrió, cerró y aplicó.
+
+Al pasar a `EN_CONTEO` se guarda una **foto del sistema**: por cada
+`LoteUbicacion` con piezas del almacén, la cantidad en ese momento. La foto no
+se muestra a quien cuenta (conteo ciego); sirve para el reporte de diferencias.
+
+### 2. Líneas de conteo (modelo nuevo)
+
+`LineaConteo`: campaña, ubicación (del catálogo), producto (CNIS), número de
+lote, caducidad, y referencia opcional al `Lote`/`LoteUbicacion` existente
+(vacía si el producto se encontró y el sistema no lo tenía ahí).
+
+Por cada vuelta (1, 2, 3): cantidad, usuario, fecha y hora, dispositivo.
+Unicidad: campaña + ubicación + producto + lote.
+
+Reglas sugeridas para las vueltas:
+- Conteo ciego: el contador no ve la existencia del sistema ni los conteos previos.
+- Cada vuelta la hace un usuario distinto (configurable).
+- La vuelta 3 es la definitiva. Si las vueltas 1 y 2 coinciden, la 3 puede ser
+  solo confirmación (decisión abierta 3).
+- Una ubicación se marca "cerrada para la vuelta N" cuando el contador termina;
+  así se ve el avance y no se mezclan vueltas.
+
+### 3. App móvil (pantallas nuevas, menú aparte del conteo actual)
+
+1. Elegir campaña y almacén (solo los del usuario, con la regla de permisos actual).
+2. Elegir ubicación: **escanear la etiqueta** de la ubicación o buscar por código.
+3. Lista de lo capturado en esa ubicación para la vuelta actual (sin cantidades del sistema).
+4. Agregar línea: escanear el código del producto o capturar CNIS + lote +
+   caducidad; teclear la cantidad.
+5. "Terminar ubicación" para la vuelta.
+
+**Lectura de códigos**
+- **Ubicaciones:** imprimir etiquetas QR desde el catálogo (código de ubicación).
+  Es lo más confiable y no depende del proveedor.
+- **Productos:** las cajas con código GS1 (DataMatrix o GS1-128) traen GTIN,
+  lote y caducidad. La app los separa y llena los campos. Como hoy no tenemos
+  GTIN, se agrega una tabla GTIN → CNIS que se llena sola: la primera vez se
+  confirma el CNIS a mano y las siguientes se reconoce.
+- **Captura manual** siempre disponible.
+- **Lectores físicos** (tipo Zebra) funcionan como teclado sobre los mismos campos.
+- Técnica: `expo-camera` (incluida en Expo 52) lee QR, DataMatrix, Code128 y
+  EAN. Requiere generar una versión nueva del APK.
+
+**Conectividad:** v1 en línea con una cola local que reintenta los envíos si
+se cae la red. Un modo totalmente sin conexión es mucho más trabajo; solo si
+los almacenes no tienen buena señal (decisión abierta 4).
+
+### 4. Pantallas web para supervisión
+
+- Avance por almacén y ubicación: ubicaciones contadas por vuelta y pendientes.
+- Diferencias: vuelta 1 vs 2 vs 3 y contra la foto del sistema; exportar a Excel.
+- Reasignar una ubicación a recontar.
+- Imprimir etiquetas QR de ubicaciones.
+- Cerrar campaña, ver la **simulación** de la aplicación y **aplicar**.
+
+### 5. Aplicación del tercer conteo (solo supervisor o administrador)
+
+Un permiso nuevo, por ejemplo `aplicar_conteo_campana`. Primero una
+**simulación** (como el `--dry-run` del script de ajuste por Excel) y luego la
+aplicación real, todo en una transacción:
+
+- Clave contada y existente: `LoteUbicacion.cantidad` = vuelta 3, con
+  movimiento `AJUSTE_POSITIVO`/`AJUSTE_NEGATIVO` y motivo "Conteo Inicial 2027".
+- Clave contada que no existía: se crea el `Lote` (si no existe CNIS + lote) y
+  el `LoteUbicacion`.
+- Clave del sistema que nadie contó: depende del alcance (decisión abierta 2).
+- Reservas activas sobre claves que bajan: se mueven a otra ubicación del mismo
+  lote con `servicio_ubicaciones` (lo del PR #2); lo que no quepa se reporta.
+- Respaldo de lo que había antes y script de reversa, como en
+  `ajuste_lotes_cero_desde_excel.py`.
+- `sincronizar_cantidad_disponible()` de cada lote afectado.
+
+Se prueba primero en el ambiente comparativo con el respaldo real.
+
+## Decisiones abiertas
+
+1. **¿Se congela el almacén durante el conteo?** Si hay entradas o surtidos
+   entre el conteo y la aplicación, poner la vuelta 3 tal cual borra esos
+   movimientos. Opciones: (a) congelar el almacén en la ventana de conteo,
+   como un cierre de año; (b) aplicar vuelta 3 + movimientos posteriores a la
+   fecha de corte de cada ubicación. Recomiendo (a); (b) es posible pero más
+   delicado.
+2. **Alcance de "no contado":** ¿lo que el sistema tiene en una ubicación y
+   nadie encontró queda en 0 al aplicar? Recomiendo: sí, pero solo en
+   ubicaciones que completaron las 3 vueltas. Las ubicaciones no contadas no
+   se tocan y aparecen en un reporte.
+3. **¿Siempre 3 vueltas?** ¿Aunque 1 y 2 coincidan? ¿Personas distintas en
+   cada vuelta?
+4. **Equipo y red:** ¿celulares con cámara, lectores Zebra o ambos? ¿Hay buena
+   señal de WiFi o datos en los almacenes?
+5. **Códigos en las cajas:** ¿traen GS1 (DataMatrix con lote y caducidad) o
+   solo EAN-13? Unas fotos de etiquetas reales ayudan a definir el lector.
+6. **Vallejo:** ¿se cuenta por ubicación física real (y el conteo reubica lo de
+   `V01.00.00`) o todo como una sola ubicación?
+
+## Fases
+
+| Fase | Contenido | Se puede probar con |
+|---|---|---|
+| 0 | Ubicación default de entrada: **hecho** (`cc5322a`). Pendiente: reubicar los 45 lotes de Vallejo que están en `staging` de Central | Reporte de los 45 lotes y verificación física |
+| 1 | Modelos de campaña y líneas, foto del sistema, permisos, API de captura | Pruebas automáticas |
+| 2 | App: campaña, ubicación, captura manual, cola de reintentos | Emulador + ambiente comparativo |
+| 3 | Lectura de códigos: QR de ubicación, GS1 de producto, tabla GTIN → CNIS, etiquetas | Etiquetas reales |
+| 4 | Web de supervisión: avance, diferencias, recuento, Excel | Campaña de prueba con datos reales |
+| 5 | Simulación y aplicación de la vuelta 3, reversa | Comparativo base vs rama |
+| 6 | Ensayo en un almacén chico (Jaula4: 5 ubicaciones, 52 claves) antes del conteo real | Producción controlada |
+
+## Relación con la ubicación default de entrada
+
+**Aplicado** en `main` (commit `cc5322a`, migración `0113`): bandera
+`es_default_entrada` en `UbicacionAlmacen`, una por almacén (índice único
+parcial). Central → `staging`, Vallejo → `Staging_vallejo`. Llegadas y
+transferencias usan la default del almacén; sin default, asignación manual.
+Probado con el respaldo 07/12: la migración aplica sin errores y la asignación
+va a `staging`, `Staging_vallejo` o pide ubicación manual (Jaula4).
+
+Consecuencias para el conteo:
+- Las ubicaciones default deben **contarse y vaciarse** antes del corte; la
+  campaña debe incluirlas.
+- **Pendiente histórico:** antes del cambio, las llegadas de Vallejo se
+  asignaban a `staging` de Central. En el respaldo hay **45 lotes de 36
+  llegadas de Vallejo con 886,468 piezas** en `staging` de Central (y
+  `Lote.almacen` = Central). Si físicamente están en Vallejo, el conteo de
+  Central no los va a encontrar (quedarían en 0) y el de Vallejo los
+  registraría como nuevos. Conviene reubicarlos antes de la campaña o que la
+  aplicación los trate como traslado entre almacenes.
