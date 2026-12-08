@@ -60,7 +60,7 @@ Unicidad: campaña + ubicación + producto + lote.
 
 Reglas sugeridas para las vueltas:
 - Conteo ciego: el contador no ve la existencia del sistema ni los conteos previos.
-- Cada vuelta la hace un usuario distinto (configurable).
+- Cada vuelta la hace un usuario distinto (decidido; el servidor lo valida).
 - La vuelta 3 es la definitiva. Si las vueltas 1 y 2 coinciden, la 3 puede ser
   solo confirmación (decisión abierta 3).
 - Una ubicación se marca "cerrada para la vuelta N" cuando el contador termina;
@@ -75,17 +75,41 @@ Reglas sugeridas para las vueltas:
    caducidad; teclear la cantidad.
 5. "Terminar ubicación" para la vuelta.
 
-**Lectura de códigos**
-- **Ubicaciones:** imprimir etiquetas QR desde el catálogo (código de ubicación).
-  Es lo más confiable y no depende del proveedor.
-- **Productos:** las cajas con código GS1 (DataMatrix o GS1-128) traen GTIN,
-  lote y caducidad. La app los separa y llena los campos. Como hoy no tenemos
-  GTIN, se agrega una tabla GTIN → CNIS que se llena sola: la primera vez se
-  confirma el CNIS a mano y las siguientes se reconoce.
-- **Captura manual** siempre disponible.
-- **Lectores físicos** (tipo Zebra) funcionan como teclado sobre los mismos campos.
-- Técnica: `expo-camera` (incluida en Expo 52) lee QR, DataMatrix, Code128 y
-  EAN. Requiere generar una versión nueva del APK.
+**Lectura de códigos** (revisado con 4 etiquetas reales, 2026-12-07)
+
+Las cajas **no traen GS1 DataMatrix** con lote y caducidad. Cada proveedor
+usa algo distinto:
+
+| Etiqueta | Códigos de barras | Qué se puede leer |
+|---|---|---|
+| Liomont (formato IMSS-Bienestar) | Code128 `000438` y `20250904202709040133` | Lote; fabricación 2025-09-04, caducidad 2027-09-04, cantidad 0133. La clave CNIS solo viene impresa |
+| Alpharma (metamizol) | ITF-14 `3750222629525…` | Solo el GTIN de la caja; lote y caducidad impresos |
+| DL (jeringas) | ITF-14 `17501128115152` | Solo el GTIN de la caja; no se ve lote |
+| Plantago | EAN-13 `7501075725605`, código interno `040B400050` y un tercero sin texto | GTIN y código interno; lote impreso |
+
+Por eso la app lee **cualquier código** y el servidor lo interpreta en este orden:
+1. **Código ya conocido** (tabla `codigo → CNIS` que se llena sola): da la clave.
+2. **Número de lote** de un lote existente (comparando sin ceros a la izquierda:
+   el sistema guarda `438` para el lote `000438`). Si el número está en varias
+   claves (hoy 211 casos), pide elegir.
+3. **Patrón de fechas IMSS-Bienestar** (`AAAAMMDD AAAAMMDD NNNN`): llena
+   fabricación y caducidad.
+4. **Desconocido:** se captura la clave a mano y el código queda asociado para
+   las siguientes cajas.
+
+Lo demás:
+- Elegido el CNIS, la app ofrece los lotes que el sistema conoce de esa clave
+  (sin cantidades, para no romper el conteo ciego); si no está, se teclea.
+- Cantidad: "cajas × piezas por caja + sueltas", porque las etiquetas traen
+  piezas por caja impresas, no en el código.
+- **Ubicaciones:** etiquetas QR impresas desde el catálogo (indispensable en
+  Vallejo, que se contará por ubicación real).
+- Se descarta OCR del texto impreso en v1: necesita un módulo nativo extra y
+  no es confiable con plástico y reflejos.
+- Hallazgo: el lote `438` de `010.000.0813.00` tiene caducidad 2027-04-09 en el
+  sistema y la etiqueta dice 04/09/2027 (código: 2027-09-04). Parece día y mes
+  invertidos al capturar. Leer el código evitaría ese error; vale revisar si
+  hay más casos así.
 
 **Conectividad:** v1 en línea con una cola local que reintenta los envíos si
 se cae la red. Un modo totalmente sin conexión es mucho más trabajo; solo si
@@ -123,20 +147,18 @@ Se prueba primero en el ambiente comparativo con el respaldo real.
 - **Se congela el almacén** desde el conteo hasta la aplicación (prevista
   alrededor del 7 de enero de 2027). Implementado: ver "Congelamiento de
   inventario".
+- **Equipo:** celulares con cámara (sin lectores dedicados).
+- **Vallejo** se cuenta por ubicación física real; la aplicación del conteo
+  reubica lo que hoy está en `V01.00.00`.
+- **Cada vuelta la hace una persona distinta.**
 - **Lo no encontrado queda en 0** al aplicar. Se aplica a las ubicaciones que
   completaron las 3 vueltas; las ubicaciones sin contar no se tocan y salen en
   un reporte.
 
 ## Decisiones abiertas
 
-1. **¿Siempre 3 vueltas?** ¿Aunque 1 y 2 coincidan? ¿Personas distintas en
-   cada vuelta?
-2. **Equipo y red:** ¿celulares con cámara, lectores Zebra o ambos? ¿Hay buena
-   señal de WiFi o datos en los almacenes?
-3. **Códigos en las cajas:** ¿traen GS1 (DataMatrix con lote y caducidad) o
-   solo EAN-13? Unas fotos de etiquetas reales ayudan a definir el lector.
-4. **Vallejo:** ¿se cuenta por ubicación física real (y el conteo reubica lo de
-   `V01.00.00`) o todo como una sola ubicación?
+1. **¿Siempre 3 vueltas?** ¿La tercera se hace aunque la 1 y la 2 coincidan?
+   Mientras no se decida: siempre 3.
 
 ## Fases
 
