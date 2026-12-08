@@ -1,0 +1,210 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block page_title %}Aplicar conteo · {{ ca.almacen.nombre }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <nav class="small mb-3">
+        <a href="{% url 'conteo2027_supervision' %}">Supervisión de conteo</a> ›
+        <a href="{% url 'conteo2027_almacen' campana.pk ca.almacen_id %}">{{ campana.nombre }} › {{ ca.almacen.nombre }}</a> ›
+        Aplicación
+    </nav>
+
+    <div class="alert alert-info small">
+        <i class="fas fa-info-circle"></i>
+        Al aplicar, en cada ubicación con todas sus vueltas terminadas la existencia de cada CNIS + lote queda igual a la
+        <strong>última vuelta</strong>, y lo que el sistema tenía y nadie encontró queda en <strong>0</strong>.
+        Las ubicaciones pendientes no cambian. Cada cambio deja un movimiento de ajuste.
+        La caducidad capturada <strong>no</strong> se cambia (se reporta).
+        Mientras el almacén siga congelado, la aplicación se puede revertir.
+    </div>
+
+    {# ------------------------------------------------ paso 1: cerrar el conteo #}
+    <div class="card shadow mb-4">
+        <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">1. Cerrar el conteo</h6></div>
+        <div class="card-body">
+            {% if ca.cerrado %}
+                <p class="mb-2"><i class="fas fa-lock text-success"></i> Cerrado el {{ ca.fecha_cierre|date:"d/m/Y H:i" }} por {{ ca.cerrado_por }}.
+                    La app ya no acepta capturas en este almacén.</p>
+                {% if not activa %}
+                <form method="post" onsubmit="return confirm('¿Reabrir el conteo? La app volverá a aceptar capturas.');">
+                    {% csrf_token %}<button name="accion" value="reabrir" class="btn btn-sm btn-outline-secondary">Reabrir el conteo</button>
+                </form>
+                {% endif %}
+            {% else %}
+                <p class="mb-2">El conteo sigue abierto: la app acepta capturas. La simulación de abajo es preliminar.</p>
+                {% if en_curso %}
+                    <div class="alert alert-warning small mb-2">
+                        {{ en_curso|length }} vuelta(s) en curso; hay que terminarlas o liberarlas antes de cerrar:
+                        {% for v in en_curso|slice:":15" %}
+                            <a href="{% url 'conteo2027_ubicacion' campana.pk v.ubicacion_id %}">{{ v.ubicacion.codigo }}</a> (V{{ v.vuelta }}, {{ v.usuario.username }}){% if not forloop.last %}, {% endif %}
+                        {% endfor %}
+                    </div>
+                {% endif %}
+                <form method="post" onsubmit="return confirm('¿Cerrar el conteo de {{ ca.almacen.nombre|escapejs }}? Nadie podrá capturar más.');">
+                    {% csrf_token %}<button name="accion" value="cerrar" class="btn btn-sm btn-warning" {% if en_curso %}disabled{% endif %}>
+                        <i class="fas fa-lock"></i> Cerrar el conteo</button>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if activa %}
+    {# ------------------------------------------------ aplicado #}
+    <div class="card shadow mb-4 border-success">
+        <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-success">Conteo aplicado</h6></div>
+        <div class="card-body">
+            <p>Aplicado el {{ activa.fecha|date:"d/m/Y H:i" }} por {{ activa.usuario }}:
+                <strong>{{ activa.resumen.cambios|intcomma }}</strong> existencias cambiaron
+                (+{{ activa.resumen.piezas_mas|intcomma }} / −{{ activa.resumen.piezas_menos|intcomma }} piezas),
+                {{ activa.resumen.lotes_nuevos }} lote(s) creados.
+                {% if activa.incluyo_pendientes %}<br><span class="text-warning">Se aplicó con {{ activa.resumen.ubicaciones_pendientes }} ubicación(es) pendientes, que quedaron sin cambio.</span>{% endif %}
+            </p>
+            {% if activa.resumen.reservas_sin_cubrir %}
+                <div class="alert alert-danger small">
+                    <strong>Reservas sin cubrir</strong> (el lote ya no tiene piezas suficientes; reasignar en la propuesta):
+                    <ul class="mb-0">{% for r in activa.resumen.reservas_sin_cubrir %}<li>{{ r.folio }}: {{ r.cantidad }} pzas en {{ r.ubicacion }}</li>{% endfor %}</ul>
+                </div>
+            {% endif %}
+            {% if activa.resumen.reservas_movidas %}
+                <details class="small mb-3"><summary>{{ activa.resumen.reservas_movidas|length }} reserva(s) movidas de ubicación</summary>
+                    <ul>{% for r in activa.resumen.reservas_movidas %}<li>{{ r.folio }}: {{ r.cantidad }} pzas de {{ r.origen }} a {{ r.destino }}</li>{% endfor %}</ul>
+                </details>
+            {% endif %}
+            <p class="small">Siguiente paso: revisar y, cuando todo esté bien,
+                <a href="{% url 'congelamiento_inventario' %}">liberar el almacén</a>. Después de liberarlo ya no se puede revertir.</p>
+            {% if puede_aplicar and congelado %}
+            <form method="post" class="d-flex gap-2" style="max-width: 640px"
+                  onsubmit="return confirm('¿Revertir la aplicación? Cada existencia regresa a lo que había antes de aplicar.');">
+                {% csrf_token %}
+                <input type="hidden" name="aplicacion_id" value="{{ activa.pk }}">
+                <input type="text" name="motivo" class="form-control form-control-sm" placeholder="Motivo de la reversa" required>
+                <button name="accion" value="revertir" class="btn btn-sm btn-outline-danger text-nowrap"><i class="fas fa-undo"></i> Revertir</button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+    {% else %}
+    {# ------------------------------------------------ paso 2: simulación #}
+    <div class="card shadow mb-4">
+        <div class="card-header py-3 d-flex justify-content-between align-items-center">
+            <h6 class="m-0 font-weight-bold text-primary">2. Simulación {% if not ca.cerrado %}<span class="badge bg-secondary">preliminar</span>{% endif %}</h6>
+            <a class="btn btn-sm btn-success" href="?formato=excel"><i class="fas fa-file-excel"></i> Excel de la simulación</a>
+        </div>
+        <div class="card-body">
+            <div class="row small mb-3">
+                <div class="col-md-4">
+                    <div>Existencias que cambian: <strong>{{ resumen.cambios|intcomma }}</strong> (sin cambio: {{ resumen.sin_cambio|intcomma }})</div>
+                    <div>Piezas que se suman: <strong class="text-success">+{{ resumen.piezas_mas|intcomma }}</strong></div>
+                    <div>Piezas que se restan: <strong class="text-danger">−{{ resumen.piezas_menos|intcomma }}</strong></div>
+                    <div>Claves que quedan en 0: {{ resumen.puestos_en_cero|intcomma }}</div>
+                </div>
+                <div class="col-md-4">
+                    <div>Lotes que se crean: {{ resumen.lotes_nuevos }}</div>
+                    <div>Lotes que se agregan a una ubicación: {{ resumen.agregados_a_ubicacion }}</div>
+                    <div>Claves con vueltas distintas (se usa la última): {{ resumen.vueltas_distintas }}</div>
+                    <div>Caducidad capturada distinta (no se cambia): {{ resumen.caducidades_distintas }}</div>
+                </div>
+                <div class="col-md-4">
+                    <div class="{% if resumen.ubicaciones_pendientes %}text-warning fw-bold{% endif %}">
+                        Ubicaciones pendientes (sin cambio): {{ resumen.ubicaciones_pendientes|intcomma }}
+                        ({{ resumen.filas_pendientes|intcomma }} claves)</div>
+                    <div class="{% if resumen.reservas_en_riesgo %}text-danger fw-bold{% endif %}">Cambios con reservas por mover: {{ resumen.reservas_en_riesgo }}</div>
+                    <div class="{% if resumen.cambios_desde_foto %}text-danger fw-bold{% endif %}">Cambiaron después de la foto: {{ resumen.cambios_desde_foto }}</div>
+                </div>
+            </div>
+
+            <form method="get" class="d-flex gap-2 mb-2">
+                <select name="filtro" class="form-select form-select-sm" style="max-width: 320px" onchange="this.form.submit()">
+                    {% for k, t in filtros %}<option value="{{ k }}" {% if filtro == k %}selected{% endif %}>{{ t }}</option>{% endfor %}
+                </select>
+            </form>
+            <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle small">
+                <thead><tr><th>Ubicación</th><th>Clave</th><th>Lote</th><th>Acción</th><th class="text-end">Actual</th>
+                    <th class="text-end">Nueva</th><th class="text-end">Diferencia</th><th>Conteo</th><th class="text-end">Reservado</th></tr></thead>
+                <tbody>
+                {% for c in pagina %}
+                    <tr>
+                        <td><a href="{% url 'conteo2027_ubicacion' campana.pk c.ubicacion_id %}">{{ c.ubicacion_codigo }}</a></td>
+                        <td title="{{ c.descripcion }}">{{ c.clave_cnis }}</td>
+                        <td>{{ c.numero_lote }}{% if c.lote_de_otro_almacen %}<br><span class="badge bg-info text-dark">lote de {{ c.lote_de_otro_almacen }}</span>{% endif %}</td>
+                        <td>{{ c.accion }}</td>
+                        <td class="text-end">{{ c.anterior|intcomma }}{% if c.cambio_desde_foto %}<br><span class="text-danger" title="Cantidad en la foto">foto {{ c.sistema_foto|intcomma }}</span>{% endif %}</td>
+                        <td class="text-end fw-bold">{{ c.nueva|intcomma }}</td>
+                        <td class="text-end {% if c.diferencia > 0 %}text-success{% else %}text-danger{% endif %}">{{ c.diferencia|intcomma }}</td>
+                        <td>{{ c.estado_conteo }}</td>
+                        <td class="text-end {% if c.reservado > c.nueva %}text-danger fw-bold{% endif %}">{% if c.reservado %}{{ c.reservado|intcomma }}{% endif %}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="9" class="text-muted">Sin cambios con ese filtro.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            </div>
+            {% if pagina.paginator.num_pages > 1 %}
+            <nav class="d-flex justify-content-between small">
+                <span class="text-muted">{{ pagina.start_index }}–{{ pagina.end_index }} de {{ pagina.paginator.count }}</span>
+                <ul class="pagination pagination-sm mb-0">
+                    {% if pagina.has_previous %}<li class="page-item"><a class="page-link" href="?filtro={{ filtro }}&page={{ pagina.previous_page_number }}">Anterior</a></li>{% endif %}
+                    <li class="page-item disabled"><span class="page-link">{{ pagina.number }} / {{ pagina.paginator.num_pages }}</span></li>
+                    {% if pagina.has_next %}<li class="page-item"><a class="page-link" href="?filtro={{ filtro }}&page={{ pagina.next_page_number }}">Siguiente</a></li>{% endif %}
+                </ul>
+            </nav>
+            {% endif %}
+        </div>
+    </div>
+
+    {# ------------------------------------------------ paso 3: aplicar #}
+    <div class="card shadow mb-4 border-danger">
+        <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-danger">3. Aplicar a las existencias</h6></div>
+        <div class="card-body">
+            {% if not puede_aplicar %}
+                <p class="text-muted mb-0">Solo un supervisor o administrador puede aplicar.</p>
+            {% elif not ca.cerrado %}
+                <p class="text-muted mb-0">Primero cierra el conteo.</p>
+            {% elif not congelado %}
+                <p class="text-danger mb-0">El almacén no está congelado: congélalo antes de aplicar.</p>
+            {% else %}
+            <form method="post" style="max-width: 640px">
+                {% csrf_token %}
+                {% if resumen.ubicaciones_pendientes %}
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" name="incluir_pendientes" id="pend" value="1">
+                    <label class="form-check-label" for="pend">Aplicar aunque {{ resumen.ubicaciones_pendientes }} ubicación(es) no tengan sus vueltas completas
+                        (esas ubicaciones no cambian).</label>
+                </div>
+                {% endif %}
+                <div class="d-flex gap-2">
+                    <input type="text" name="confirmacion" class="form-control form-control-sm" placeholder="Escribe APLICAR para confirmar" autocomplete="off" required>
+                    <button name="accion" value="aplicar" class="btn btn-sm btn-danger text-nowrap"
+                            onclick="return confirm('Se cambiarán {{ resumen.cambios }} existencias de {{ ca.almacen.nombre|escapejs }}. ¿Continuar?');">
+                        <i class="fas fa-check-double"></i> Aplicar conteo</button>
+                </div>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    {% if aplicaciones %}
+    <div class="card shadow mb-4">
+        <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">Historial de aplicaciones</h6></div>
+        <div class="card-body table-responsive">
+            <table class="table table-sm small">
+                <thead><tr><th>Aplicada</th><th>Por</th><th class="text-end">Cambios</th><th>Revertida</th><th>Por</th><th>Motivo</th></tr></thead>
+                <tbody>
+                {% for a in aplicaciones %}
+                    <tr>
+                        <td>{{ a.fecha|date:"d/m/Y H:i" }}</td><td>{{ a.usuario }}</td><td class="text-end">{{ a.resumen.cambios }}</td>
+                        <td>{{ a.fecha_reversa|date:"d/m/Y H:i"|default:"—" }}</td><td>{{ a.revertida_por|default:"" }}</td><td>{{ a.motivo_reversa }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

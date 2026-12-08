@@ -74,7 +74,7 @@ def campanas_para_usuario(usuario):
     for campana in CampanaConteo.objects.filter(estado=CampanaConteo.EN_CONTEO).order_by('-fecha_creacion'):
         alms = [
             ca.almacen for ca in campana.almacenes.select_related('almacen').filter(
-                fecha_inicio__isnull=False, almacen__in=almacenes)
+                fecha_inicio__isnull=False, fecha_cierre__isnull=True, almacen__in=almacenes)
         ]
         if alms:
             salida.append((campana, alms))
@@ -90,8 +90,11 @@ def _campana_almacen_abierto(campana_id: int, almacen_id: int, usuario) -> Campa
         raise ConteoInvalido('La campaña no existe.')
     if campana.estado != CampanaConteo.EN_CONTEO:
         raise ConteoInvalido(f'La campaña «{campana}» no está en conteo.')
-    if not CampanaAlmacen.objects.filter(campana=campana, almacen_id=almacen_id, fecha_inicio__isnull=False).exists():
+    ca = CampanaAlmacen.objects.filter(campana=campana, almacen_id=almacen_id, fecha_inicio__isnull=False).first()
+    if not ca:
         raise ConteoInvalido('Este almacén no está iniciado en la campaña.')
+    if ca.cerrado:
+        raise ConteoInvalido('El conteo de este almacén ya se cerró; no se aceptan más capturas.')
     return campana
 
 

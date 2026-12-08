@@ -44,6 +44,7 @@
                     <div>{{ texto }}: <strong>{{ n }}</strong></div>
                 {% endfor %}
                 <a class="btn btn-sm btn-outline-danger mt-2" href="{% url 'conteo2027_diferencias' campana.pk ca.almacen_id %}">Ver diferencias</a>
+                <a class="btn btn-sm btn-outline-dark mt-2" href="{% url 'conteo2027_aplicacion' campana.pk ca.almacen_id %}">Cerrar y aplicar</a>
             </div></div>
         </div>
     </div>

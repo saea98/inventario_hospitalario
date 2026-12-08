@@ -2428,6 +2428,7 @@ from .congelamiento_models import CongelamientoInventario  # noqa: E402,F401
 
 # Conteo físico por campaña (conteo inicial 2027)
 from .conteo_campana_models import (  # noqa: E402,F401
-    BitacoraConteo, CampanaAlmacen, CampanaConteo, CapturaConteo, CodigoBarrasProducto, FotoSistemaConteo,
+    AplicacionConteo, AplicacionConteoDetalle, BitacoraConteo, CampanaAlmacen, CampanaConteo, CapturaConteo,
+    CodigoBarrasProducto, FotoSistemaConteo,
     LineaConteo, UbicacionVuelta,
 )

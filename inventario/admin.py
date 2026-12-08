@@ -478,8 +478,8 @@ class CongelamientoInventarioAdmin(admin.ModelAdmin):
 
 # ---------------------------------------------------------------- Conteo físico por campaña (fase 1: admin mínimo)
 from .conteo_campana_models import (  # noqa: E402
-    BitacoraConteo, CampanaAlmacen, CampanaConteo, CapturaConteo, CodigoBarrasProducto, LineaConteo,
-    UbicacionVuelta,
+    AplicacionConteo, AplicacionConteoDetalle, BitacoraConteo, CampanaAlmacen, CampanaConteo, CapturaConteo,
+    CodigoBarrasProducto, LineaConteo, UbicacionVuelta,
 )
 
 
@@ -543,6 +543,32 @@ class CapturaConteoAdmin(admin.ModelAdmin):
     list_filter = ('vuelta', 'anulada', 'linea__campana')
     search_fields = ('linea__ubicacion__codigo', 'linea__producto__clave_cnis', 'linea__numero_lote', 'usuario__username')
     readonly_fields = [f.name for f in CapturaConteo._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+class AplicacionConteoDetalleInline(admin.TabularInline):
+    model = AplicacionConteoDetalle
+    extra = 0
+    can_delete = False
+    fields = ('ubicacion', 'clave_cnis', 'numero_lote', 'cantidad_anterior', 'cantidad_nueva',
+              'lote_creado', 'lote_ubicacion_creada')
+    readonly_fields = fields
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(AplicacionConteo)
+class AplicacionConteoAdmin(admin.ModelAdmin):
+    list_display = ('fecha', 'campana', 'almacen', 'usuario', 'incluyo_pendientes', 'fecha_reversa', 'revertida_por')
+    list_filter = ('campana', 'almacen')
+    readonly_fields = [f.name for f in AplicacionConteo._meta.fields]
+    inlines = [AplicacionConteoDetalleInline]
 
     def has_add_permission(self, request):
         return False

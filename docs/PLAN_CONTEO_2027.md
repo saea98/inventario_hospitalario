@@ -169,7 +169,7 @@ Se prueba primero en el ambiente comparativo con el respaldo real.
 | 2 | **Hecho**: pantallas de campaña, ubicación (tecleada), vuelta y captura (código tecleado, clave, lote, caducidad DD/MM/AAAA, cajas × piezas + sueltas) y cola de reintentos en memoria | Compila (TypeScript y empaquetado Android); falta probar en un celular |
 | 3 | **Hecho** (app 1.1.0, `expo-camera`): lectura con cámara de códigos de caja y de etiquetas de ubicación; la captura a mano sigue disponible. Pendiente: imprimir etiquetas de ubicación | Etiquetas reales en TestFlight / Android |
 | 4 | **Hecho** (migración `0116`): menú *Supervisión de conteo físico*: avance por almacén y ubicación, diferencias (vueltas y sistema) con Excel, detalle de ubicación, reabrir o liberar la última vuelta, bitácora | 18 pruebas + Central del respaldo (5,687 claves) |
-| 5 | Simulación y aplicación de la vuelta 3, reversa | Comparativo base vs rama |
+| 5 | **Hecho** (migración `0117`): cerrar el conteo por almacén, simulación con Excel, aplicación de la última vuelta (movimientos `CONTEO:<id>`, lotes nuevos, reacomodo de reservas) y reversa exacta mientras siga congelado | Pruebas automáticas + Central completo del respaldo (aplicar y revertir) |
 | 6 | Ensayo en un almacén chico (Jaula4: 5 ubicaciones, 52 claves) antes del conteo real | Producción controlada |
 
 ## Relación con la ubicación default de entrada
@@ -239,4 +239,22 @@ Pendientes conocidos:
   enviar, se pierden (la app lo avisa y no deja terminar la vuelta). Para
   guardarla en el teléfono hace falta agregar `@react-native-async-storage/async-storage`.
 - Imprimir etiquetas de ubicación (QR o Code128) desde la web: pendiente.
-- Cerrar la campaña: va con la fase 5 (simulación y aplicación).
+- La caducidad capturada distinta a la del sistema se reporta, pero no se cambia al aplicar.
+
+### Aplicar el conteo de un almacén (fase 5)
+
+Menú **Supervisión de conteo físico** → almacén → **Cerrar y aplicar**:
+1. **Cerrar el conteo:** pide que no haya vueltas en curso; la app deja de aceptar capturas.
+   Se puede reabrir mientras no se aplique.
+2. **Simulación** (también en Excel): qué existencias cambian, piezas que suman y restan,
+   claves que quedan en 0, lotes nuevos, reservas que habrá que mover, ubicaciones pendientes.
+3. **Aplicar** (escribir APLICAR): en las ubicaciones con todas sus vueltas, cada CNIS + lote
+   queda con la última vuelta y lo no encontrado en 0; las pendientes no cambian (hay que
+   confirmarlo). Cada cambio deja un movimiento de ajuste con documento `CONTEO:<id>`.
+   Las reservas que se quedan sin piezas se mueven a otra ubicación del mismo lote; lo que
+   no cabe se reporta para reasignar.
+4. **Revertir** (con motivo) mientras el almacén siga congelado: regresa existencias,
+   reservas, reservado por ubicación y totales de lote a como estaban, y quita los lotes
+   que se crearon.
+5. Cuando todo esté bien, **liberar el almacén** en Congelamiento de inventario. Después ya
+   no se puede revertir.
