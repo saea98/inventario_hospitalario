@@ -24,10 +24,14 @@ from .llegada_models import LlegadaProveedor, ItemLlegada, DocumentoLlegada
 
 
 def puede_editar_llegada(llegada, user):
-    """True si la llegada se puede editar: en recepción o aprobada y usuario con rol administrador_local (corrección)."""
+    """True si la llegada se puede editar: en recepción, o corrección por administrador_local.
+
+    Tras aprobar sin ubicación default el estado pasa a UBICACION (aún sin lote).
+    En ese caso también debe poder corregirse almacén/datos — igual que en APROBADA.
+    """
     if llegada.puede_editar_recepcion():
         return True
-    if llegada.estado == 'APROBADA' and usuario_tiene_rol(user, 'administrador_local'):
+    if llegada.estado in ('APROBADA', 'UBICACION') and usuario_tiene_rol(user, 'administrador_local'):
         return True
     return False
 
@@ -993,7 +997,10 @@ class EditarLlegadaView(LoginRequiredMixin, PermissionRequiredMixin, View):
         
         if form.is_valid() and formset.is_valid():
             with transaction.atomic():
-                es_correccion_aprobada = llegada.estado == 'APROBADA' and usuario_tiene_rol(request.user, 'administrador_local')
+                es_correccion_aprobada = (
+                    llegada.estado in ('APROBADA', 'UBICACION')
+                    and usuario_tiene_rol(request.user, 'administrador_local')
+                )
                 llegada = form.save(commit=False)
                 llegada.creado_por = request.user
                 llegada.save()
