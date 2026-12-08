@@ -57,6 +57,7 @@ class CampanaConteo(models.Model):
         ordering = ['-fecha_creacion']
         permissions = [
             ('gestionar_campana_conteo', 'Puede crear, iniciar y cerrar campañas de conteo'),
+            ('aplicar_campana_conteo', 'Puede aplicar y revertir el conteo a las existencias'),
         ]
 
     def __str__(self):
@@ -71,6 +72,12 @@ class CampanaAlmacen(models.Model):
     iniciado_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+', null=True, blank=True,
     )
+    fecha_cierre = models.DateTimeField(
+        null=True, blank=True, help_text='Fin del conteo en este almacén: la app ya no acepta capturas.',
+    )
+    cerrado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+', null=True, blank=True,
+    )
 
     class Meta:
         verbose_name = 'Almacén de la campaña'
@@ -83,6 +90,10 @@ class CampanaAlmacen(models.Model):
     @property
     def iniciado(self):
         return self.fecha_inicio is not None
+
+    @property
+    def cerrado(self):
+        return self.fecha_cierre is not None
 
 
 class FotoSistemaConteo(models.Model):
@@ -207,3 +218,56 @@ class BitacoraConteo(models.Model):
         verbose_name = 'Bitácora de conteo'
         verbose_name_plural = 'Bitácora de conteo'
         ordering = ['-fecha']
+
+
+class AplicacionConteo(models.Model):
+    """Aplicación de la última vuelta de un almacén a las existencias, con lo necesario para revertirla."""
+    campana = models.ForeignKey(CampanaConteo, on_delete=models.PROTECT, related_name='aplicaciones')
+    almacen = models.ForeignKey('inventario.Almacen', on_delete=models.PROTECT, related_name='+')
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    fecha = models.DateTimeField(auto_now_add=True)
+    incluyo_pendientes = models.BooleanField(
+        default=False, help_text='Se aplicó aunque había ubicaciones sin sus vueltas completas (quedaron sin cambio).',
+    )
+    resumen = models.JSONField(default=dict, blank=True)
+    respaldo = models.JSONField(
+        default=dict, blank=True,
+        help_text='Reservas, reservado por ubicación y total de los lotes antes de aplicar, para revertir exacto.',
+    )
+    fecha_reversa = models.DateTimeField(null=True, blank=True)
+    revertida_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+', null=True, blank=True,
+    )
+    motivo_reversa = models.CharField(max_length=255, blank=True, default='')
+
+    class Meta:
+        verbose_name = 'Aplicación de conteo'
+        verbose_name_plural = 'Aplicaciones de conteo'
+        ordering = ['-fecha']
+
+    def __str__(self):
+        return f'{self.campana} / {self.almacen} ({self.fecha:%d/%m/%Y %H:%M})'
+
+    @property
+    def activa(self):
+        return self.fecha_reversa is None
+
+
+class AplicacionConteoDetalle(models.Model):
+    """Un cambio de existencia hecho por la aplicación: lo que había y lo que quedó."""
+    aplicacion = models.ForeignKey(AplicacionConteo, on_delete=models.CASCADE, related_name='detalles')
+    ubicacion = models.ForeignKey('inventario.UbicacionAlmacen', on_delete=models.PROTECT, related_name='+')
+    lote = models.ForeignKey('inventario.Lote', on_delete=models.SET_NULL, null=True, related_name='+')
+    lote_ubicacion = models.ForeignKey(
+        'inventario.LoteUbicacion', on_delete=models.SET_NULL, null=True, related_name='+',
+    )
+    clave_cnis = models.CharField(max_length=50)
+    numero_lote = models.CharField(max_length=100)
+    cantidad_anterior = models.IntegerField()
+    cantidad_nueva = models.IntegerField()
+    lote_creado = models.BooleanField(default=False)
+    lote_ubicacion_creada = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name = 'Detalle de aplicación'
+        verbose_name_plural = 'Detalles de aplicación'

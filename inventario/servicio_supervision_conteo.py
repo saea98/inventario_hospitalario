@@ -67,7 +67,7 @@ def puede_supervisar(user) -> bool:
 def _vueltas_por_ubicacion(campana, almacen) -> dict:
     por_ubi = defaultdict(list)
     for uv in (UbicacionVuelta.objects.filter(campana=campana, ubicacion__almacen=almacen)
-               .select_related('usuario').order_by('vuelta')):
+               .select_related('usuario', 'ubicacion').order_by('vuelta')):
         por_ubi[uv.ubicacion_id].append(uv)
     return por_ubi
 
@@ -133,6 +133,10 @@ class FilaDiferencia:
     conteos: list = field(default_factory=list)
     estado: str = PENDIENTE
     linea_id: Optional[int] = None
+    # Lotes de la foto que caen en esta fila: [(lote_id, cantidad)]. Normalmente uno; dos si el
+    # sistema tiene el mismo lote escrito con y sin ceros a la izquierda.
+    lotes_foto: list = field(default_factory=list)
+    lote_linea_id: Optional[int] = None
 
     @property
     def final(self) -> Optional[int]:
@@ -189,11 +193,12 @@ def diferencias(campana, almacen, ubicacion_id: int = None) -> list:
         fila = filas.get(clave)
         if fila:  # dos lotes del sistema que solo difieren en ceros a la izquierda
             fila.sistema += f.cantidad
+            fila.lotes_foto.append((f.lote_id, f.cantidad))
             continue
         filas[clave] = FilaDiferencia(
             ubicacion_id=f.ubicacion_id, ubicacion_codigo=f.ubicacion.codigo, producto_id=p.pk,
             clave_cnis=p.clave_cnis, descripcion=p.descripcion or '', numero_lote=f.lote.numero_lote,
-            caducidad_sistema=f.lote.fecha_caducidad, sistema=f.cantidad,
+            caducidad_sistema=f.lote.fecha_caducidad, sistema=f.cantidad, lotes_foto=[(f.lote_id, f.cantidad)],
         )
 
     lineas_por_clave = {}
@@ -212,6 +217,7 @@ def diferencias(campana, almacen, ubicacion_id: int = None) -> list:
         linea = lineas_por_clave.get(clave)
         if linea:
             fila.linea_id = linea.pk
+            fila.lote_linea_id = linea.lote_id
             fila.caducidad_conteo = linea.fecha_caducidad
         hechas = cerradas[fila.ubicacion_id]
         fila.conteos = [
@@ -286,11 +292,16 @@ def _ultima_vuelta(campana, ubicacion) -> UbicacionVuelta:
     return uv
 
 
-def _validar(campana, supervisor, motivo):
+def _validar(campana, supervisor, motivo, ubicacion=None):
+    from .conteo_campana_models import CampanaAlmacen
+
     if not puede_supervisar(supervisor):
         raise PermissionError('Solo un supervisor o administrador puede modificar vueltas.')
     if campana.estado != CampanaConteo.EN_CONTEO:
         raise ConteoInvalido(f'La campaña «{campana}» no está en conteo.')
+    if ubicacion is not None and CampanaAlmacen.objects.filter(
+            campana=campana, almacen_id=ubicacion.almacen_id, fecha_cierre__isnull=False).exists():
+        raise ConteoInvalido('El conteo de este almacén está cerrado; reábrelo para modificar vueltas.')
     motivo = (motivo or '').strip()
     if not motivo:
         raise ConteoInvalido('Escribe el motivo.')
@@ -299,7 +310,7 @@ def _validar(campana, supervisor, motivo):
 
 def reabrir_vuelta(campana, ubicacion, vuelta: int, supervisor, motivo: str) -> UbicacionVuelta:
     """Reabre la última vuelta terminada: la misma persona la retoma en la app y sigue capturando."""
-    motivo = _validar(campana, supervisor, motivo)
+    motivo = _validar(campana, supervisor, motivo, ubicacion)
     with transaction.atomic():
         uv = _ultima_vuelta(campana, ubicacion)
         if uv.vuelta != vuelta:
@@ -319,7 +330,7 @@ def reabrir_vuelta(campana, ubicacion, vuelta: int, supervisor, motivo: str) -> 
 def liberar_vuelta(campana, ubicacion, vuelta: int, supervisor, motivo: str) -> int:
     """Descarta la última vuelta (en curso o terminada): anula sus capturas y la deja libre
     para que otra persona la cuente. Devuelve cuántas capturas se anularon."""
-    motivo = _validar(campana, supervisor, motivo)
+    motivo = _validar(campana, supervisor, motivo, ubicacion)
     with transaction.atomic():
         uv = _ultima_vuelta(campana, ubicacion)
         if uv.vuelta != vuelta:

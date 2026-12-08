@@ -67,6 +67,8 @@ urlpatterns = [
          views_supervision_conteo.diferencias, name='conteo2027_diferencias'),
     path('inventario/conteo2027/<int:campana_id>/ubicacion/<int:ubicacion_id>/', views_supervision_conteo.ubicacion,
          name='conteo2027_ubicacion'),
+    path('inventario/conteo2027/<int:campana_id>/almacen/<int:almacen_id>/aplicacion/',
+         views_supervision_conteo.aplicacion, name='conteo2027_aplicacion'),
     path('lotes/<int:pk>/eliminar/', views.eliminar_lote, name='eliminar_lote'),
     path('lotes/<int:pk>/marcar-caducado/', views.marcar_lote_caducado, name='marcar_lote_caducado'),
     path('lotes/<int:pk>/crear-alerta/', views.crear_alerta_lote, name='crear_alerta_lote'),

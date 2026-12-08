@@ -156,3 +156,90 @@ def ubicacion(request, campana_id, ubicacion_id):
         'en_conteo': campana.estado == CampanaConteo.EN_CONTEO,
         'rango_vueltas': range(1, campana.vueltas + 1),
     })
+
+
+# ---------------------------------------------------------------- fase 5: cierre, simulación y aplicación
+
+FILTROS_CAMBIO = {
+    'todos': ('Todos', lambda c: True),
+    'suman': ('Suman piezas', lambda c: c.diferencia > 0),
+    'restan': ('Restan piezas', lambda c: c.diferencia < 0),
+    'cero': ('Quedan en 0', lambda c: c.nueva == 0),
+    'nuevos': ('Lote nuevo o agregado a la ubicación', lambda c: c.lote_ubicacion_id is None),
+    'reservas': ('Con reservas por mover', lambda c: c.reservado > c.nueva),
+    'foto': ('Cambiaron después de la foto', lambda c: c.cambio_desde_foto),
+    'otro_almacen': ('Lote registrado en otro almacén', lambda c: bool(c.lote_de_otro_almacen)),
+}
+
+
+@solo_supervision
+def aplicacion(request, campana_id, almacen_id):
+    from .servicio_aplicacion_conteo import (
+        aplicacion_activa, aplicar, cerrar_conteo, excel_simulacion, puede_aplicar, reabrir_conteo, revertir,
+        simular, vueltas_en_curso,
+    )
+    from .servicio_congelamiento import almacen_congelado
+    from .conteo_campana_models import AplicacionConteo
+
+    ca = _campana_almacen(campana_id, almacen_id)
+    campana, alm = ca.campana, ca.almacen
+    url = redirect('conteo2027_aplicacion', campana_id=campana.pk, almacen_id=alm.pk)
+
+    if request.method == 'POST':
+        accion = request.POST.get('accion')
+        try:
+            if accion == 'cerrar':
+                cerrar_conteo(campana, alm, request.user)
+                messages.success(request, f'Conteo de {alm.nombre} cerrado: la app ya no acepta capturas.')
+            elif accion == 'reabrir':
+                reabrir_conteo(campana, alm, request.user)
+                messages.warning(request, f'Conteo de {alm.nombre} reabierto: la app vuelve a aceptar capturas.')
+            elif accion == 'aplicar':
+                if request.POST.get('confirmacion', '').strip().upper() != 'APLICAR':
+                    raise ConteoInvalido('Escribe APLICAR para confirmar.')
+                ap = aplicar(campana, alm, request.user, incluir_pendientes=bool(request.POST.get('incluir_pendientes')))
+                r = ap.resumen
+                messages.success(
+                    request,
+                    f'Conteo aplicado en {alm.nombre}: {r["cambios"]} existencias cambiaron '
+                    f'(+{r["piezas_mas"]:,} / −{r["piezas_menos"]:,} piezas). '
+                    'Revisa las reservas sin cubrir y, cuando todo esté bien, libera el almacén en Congelamiento.')
+            elif accion == 'revertir':
+                ap = get_object_or_404(AplicacionConteo, pk=request.POST.get('aplicacion_id'), campana=campana, almacen=alm)
+                res = revertir(ap, request.user, request.POST.get('motivo', ''))
+                messages.warning(request, f'Aplicación revertida. Avisos: {len(res["avisos"])}.')
+            else:
+                messages.error(request, 'Acción no reconocida.')
+        except (ConteoInvalido, PermissionError) as exc:
+            messages.error(request, str(exc))
+        return url
+
+    activa = aplicacion_activa(campana, alm)
+    plan = None if activa else simular(campana, alm)
+    filtro = request.GET.get('filtro', 'todos')
+    if plan and request.GET.get('formato') == 'excel':
+        resp = HttpResponse(
+            excel_simulacion(campana, alm, plan),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        nombre = f'simulacion_conteo_{alm.codigo or alm.pk}_{timezone.localtime():%Y%m%d_%H%M}.xlsx'
+        resp['Content-Disposition'] = f'attachment; filename="{nombre}"'
+        return resp
+    cambios = []
+    if plan:
+        cond = FILTROS_CAMBIO.get(filtro, FILTROS_CAMBIO['todos'])[1]
+        cambios = [c for c in plan.cambios if cond(c)]
+    return render(request, 'inventario/conteo2027/aplicacion.html', {
+        'ca': ca,
+        'campana': campana,
+        'congelado': almacen_congelado(alm.pk),
+        'en_curso': vueltas_en_curso(campana, alm),
+        'activa': activa,
+        'plan': plan,
+        'resumen': plan.resumen() if plan else None,
+        'filtros': [(k, v[0]) for k, v in FILTROS_CAMBIO.items()],
+        'filtro': filtro,
+        'pagina': Paginator(cambios, 200).get_page(request.GET.get('page')),
+        'aplicaciones': AplicacionConteo.objects.filter(campana=campana, almacen=alm).select_related('usuario', 'revertida_por'),
+        'puede_aplicar': puede_aplicar(request.user),
+    })
