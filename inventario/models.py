@@ -2425,3 +2425,9 @@ from .interop_models import ApiConsumidor  # noqa: E402,F401
 
 # Congelamiento de inventario por almacén (conteo físico)
 from .congelamiento_models import CongelamientoInventario  # noqa: E402,F401
+
+# Conteo físico por campaña (conteo inicial 2027)
+from .conteo_campana_models import (  # noqa: E402,F401
+    CampanaAlmacen, CampanaConteo, CapturaConteo, CodigoBarrasProducto, FotoSistemaConteo,
+    LineaConteo, UbicacionVuelta,
+)

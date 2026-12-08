@@ -4,6 +4,11 @@ import { StatusBar } from 'expo-status-bar';
 import React from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
+import { CampanasScreen } from './src/conteo2027/CampanasScreen';
+import { CapturaScreen } from './src/conteo2027/CapturaScreen';
+import { ColaCapturasProvider } from './src/conteo2027/ColaCapturas';
+import { UbicacionScreen } from './src/conteo2027/UbicacionScreen';
+import { VueltaScreen } from './src/conteo2027/VueltaScreen';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { RootStackParamList } from './src/navigation/types';
 import { AltaLoteScreen } from './src/screens/AltaLoteScreen';
@@ -41,6 +46,10 @@ function Navigator() {
           <Stack.Screen name="Lotes" component={LotesScreen} options={{ title: 'Lotes' }} />
           <Stack.Screen name="Conteo" component={ConteoScreen} options={{ title: 'Conteo' }} />
           <Stack.Screen name="AltaLote" component={AltaLoteScreen} options={{ title: 'Alta de lote' }} />
+          <Stack.Screen name="Conteo2027Campanas" component={CampanasScreen} options={{ title: 'Conteo físico 2027' }} />
+          <Stack.Screen name="Conteo2027Ubicacion" component={UbicacionScreen} options={{ title: 'Ubicación' }} />
+          <Stack.Screen name="Conteo2027Vuelta" component={VueltaScreen} options={{ title: 'Vuelta' }} />
+          <Stack.Screen name="Conteo2027Captura" component={CapturaScreen} options={{ title: 'Captura' }} />
         </>
       )}
     </Stack.Navigator>
@@ -50,10 +59,12 @@ function Navigator() {
 export default function App() {
   return (
     <AuthProvider>
-      <NavigationContainer>
-        <Navigator />
-        <StatusBar style="light" />
-      </NavigationContainer>
+      <ColaCapturasProvider>
+        <NavigationContainer>
+          <Navigator />
+          <StatusBar style="light" />
+        </NavigationContainer>
+      </ColaCapturasProvider>
     </AuthProvider>
   );
 }

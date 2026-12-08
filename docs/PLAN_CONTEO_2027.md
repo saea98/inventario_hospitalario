@@ -69,7 +69,7 @@ Reglas sugeridas para las vueltas:
 ### 3. App móvil (pantallas nuevas, menú aparte del conteo actual)
 
 1. Elegir campaña y almacén (solo los del usuario, con la regla de permisos actual).
-2. Elegir ubicación: **escanear la etiqueta** de la ubicación o buscar por código.
+2. Elegir ubicación: **teclear el código** (siempre disponible) o, desde la fase 3, leer su etiqueta.
 3. Lista de lo capturado en esa ubicación para la vuelta actual (sin cantidades del sistema).
 4. Agregar línea: escanear el código del producto o capturar CNIS + lote +
    caducidad; teclear la cantidad.
@@ -102,8 +102,8 @@ Lo demás:
   (sin cantidades, para no romper el conteo ciego); si no está, se teclea.
 - Cantidad: "cajas × piezas por caja + sueltas", porque las etiquetas traen
   piezas por caja impresas, no en el código.
-- **Ubicaciones:** etiquetas QR impresas desde el catálogo (indispensable en
-  Vallejo, que se contará por ubicación real).
+- **Ubicaciones:** se capturan a mano con el código del catálogo; leer una
+  etiqueta (QR o código de barras) es opcional y llega en la fase 3.
 - Se descarta OCR del texto impreso en v1: necesita un módulo nativo extra y
   no es confiable con plástico y reflejos.
 - Hallazgo: el lote `438` de `010.000.0813.00` tiene caducidad 2027-04-09 en el
@@ -165,8 +165,8 @@ Se prueba primero en el ambiente comparativo con el respaldo real.
 | Fase | Contenido | Se puede probar con |
 |---|---|---|
 | 0 | Congelamiento de inventario por almacén: **hecho** (migración `0114`). Ubicación default de entrada: **hecho** (`cc5322a`). Pendiente: reubicar los 45 lotes de Vallejo que están en `staging` de Central | Reporte de los 45 lotes y verificación física |
-| 1 | Modelos de campaña y líneas, foto del sistema, permisos, API de captura | Pruebas automáticas |
-| 2 | App: campaña, ubicación, captura manual, cola de reintentos | Emulador + ambiente comparativo |
+| 1 | **Hecho** (migración `0115`): campaña, foto del sistema, vueltas por ubicación, líneas, capturas, códigos aprendidos, API `/conteo2027`, admin mínimo | 23 pruebas automáticas + ensayo con Jaula4 del respaldo |
+| 2 | **Hecho**: pantallas de campaña, ubicación (tecleada), vuelta y captura (código tecleado, clave, lote, caducidad DD/MM/AAAA, cajas × piezas + sueltas) y cola de reintentos en memoria | Compila (TypeScript y empaquetado Android); falta probar en un celular |
 | 3 | Lectura de códigos: QR de ubicación, GS1 de producto, tabla GTIN → CNIS, etiquetas | Etiquetas reales |
 | 4 | Web de supervisión: avance, diferencias, recuento, Excel | Campaña de prueba con datos reales |
 | 5 | Simulación y aplicación de la vuelta 3, reversa | Comparativo base vs rama |
@@ -218,3 +218,21 @@ Congelamiento de inventario**, para Administrador y Supervisión).
 - Probado con el respaldo 07/12: con Central congelado se bloquean la
   aprobación de llegadas, el conteo móvil y la edición web; Vallejo opera
   normal. Costo del trigger: ~20 µs por fila.
+
+## Fases 1 y 2: cómo usarlo
+
+1. Congelar el almacén (Gestión de Inventario → Congelamiento de inventario).
+2. Admin de Django → Campañas de conteo → agregar campaña con sus almacenes.
+3. En la lista, acción **"Iniciar almacenes pendientes"**: toma la foto del
+   sistema (solo si el almacén está congelado) y pone la campaña en conteo.
+4. En la app: **Conteo físico 2027** → almacén → teclear ubicación → la app
+   asigna la siguiente vuelta libre (nunca la misma persona dos vueltas) →
+   agregar productos → **Terminar vuelta**.
+5. Avance y capturas: admin → Vueltas de ubicación / Líneas de conteo
+   (las pantallas de supervisión son la fase 4).
+
+Pendientes conocidos:
+- La cola de envíos vive en memoria: si se cierra la app con capturas sin
+  enviar, se pierden (la app lo avisa y no deja terminar la vuelta). Para
+  guardarla en el teléfono hace falta agregar `@react-native-async-storage/async-storage`.
+- Reabrir una vuelta terminada por error: hoy solo desde la base; irá en la fase 4.
