@@ -10,6 +10,7 @@ from .views_carga_masiva import (
     carga_masiva_ordenes_suministro, carga_masiva_ordenes_resultado
 )
 from . import views_congelamiento
+from . import views_supervision_conteo
 from .views_reporte_ubicaciones_vacias import reporte_ubicaciones_vacias, exportar_ubicaciones_vacias_excel, exportar_ubicaciones_vacias_pdf
 from .views_ubicaciones_almacen import lista_ubicaciones_almacen, crear_ubicacion_almacen, editar_ubicacion_almacen
 from .views_reporte_inventario_detallado import (
@@ -59,6 +60,13 @@ urlpatterns = [
     path('lotes/<int:pk>/editar/', views.editar_lote, name='editar_lote'),
     path('lotes/<int:pk>/editar-ubicaciones/', views.editar_ubicaciones_lote, name='editar_ubicaciones_lote'),
     path('inventario/congelamiento/', views_congelamiento.congelamiento_inventario, name='congelamiento_inventario'),
+    path('inventario/conteo2027/', views_supervision_conteo.campanas, name='conteo2027_supervision'),
+    path('inventario/conteo2027/<int:campana_id>/almacen/<int:almacen_id>/', views_supervision_conteo.almacen,
+         name='conteo2027_almacen'),
+    path('inventario/conteo2027/<int:campana_id>/almacen/<int:almacen_id>/diferencias/',
+         views_supervision_conteo.diferencias, name='conteo2027_diferencias'),
+    path('inventario/conteo2027/<int:campana_id>/ubicacion/<int:ubicacion_id>/', views_supervision_conteo.ubicacion,
+         name='conteo2027_ubicacion'),
     path('lotes/<int:pk>/eliminar/', views.eliminar_lote, name='eliminar_lote'),
     path('lotes/<int:pk>/marcar-caducado/', views.marcar_lote_caducado, name='marcar_lote_caducado'),
     path('lotes/<int:pk>/crear-alerta/', views.crear_alerta_lote, name='crear_alerta_lote'),

@@ -167,8 +167,8 @@ Se prueba primero en el ambiente comparativo con el respaldo real.
 | 0 | Congelamiento de inventario por almacén: **hecho** (migración `0114`). Ubicación default de entrada: **hecho** (`cc5322a`). Pendiente: reubicar los 45 lotes de Vallejo que están en `staging` de Central | Reporte de los 45 lotes y verificación física |
 | 1 | **Hecho** (migración `0115`): campaña, foto del sistema, vueltas por ubicación, líneas, capturas, códigos aprendidos, API `/conteo2027`, admin mínimo | 23 pruebas automáticas + ensayo con Jaula4 del respaldo |
 | 2 | **Hecho**: pantallas de campaña, ubicación (tecleada), vuelta y captura (código tecleado, clave, lote, caducidad DD/MM/AAAA, cajas × piezas + sueltas) y cola de reintentos en memoria | Compila (TypeScript y empaquetado Android); falta probar en un celular |
-| 3 | Lectura de códigos: QR de ubicación, GS1 de producto, tabla GTIN → CNIS, etiquetas | Etiquetas reales |
-| 4 | Web de supervisión: avance, diferencias, recuento, Excel | Campaña de prueba con datos reales |
+| 3 | **Hecho** (app 1.1.0, `expo-camera`): lectura con cámara de códigos de caja y de etiquetas de ubicación; la captura a mano sigue disponible. Pendiente: imprimir etiquetas de ubicación | Etiquetas reales en TestFlight / Android |
+| 4 | **Hecho** (migración `0116`): menú *Supervisión de conteo físico*: avance por almacén y ubicación, diferencias (vueltas y sistema) con Excel, detalle de ubicación, reabrir o liberar la última vuelta, bitácora | 18 pruebas + Central del respaldo (5,687 claves) |
 | 5 | Simulación y aplicación de la vuelta 3, reversa | Comparativo base vs rama |
 | 6 | Ensayo en un almacén chico (Jaula4: 5 ubicaciones, 52 claves) antes del conteo real | Producción controlada |
 
@@ -228,11 +228,15 @@ Congelamiento de inventario**, para Administrador y Supervisión).
 4. En la app: **Conteo físico 2027** → almacén → teclear ubicación → la app
    asigna la siguiente vuelta libre (nunca la misma persona dos vueltas) →
    agregar productos → **Terminar vuelta**.
-5. Avance y capturas: admin → Vueltas de ubicación / Líneas de conteo
-   (las pantallas de supervisión son la fase 4).
+5. Avance, diferencias y recuentos: menú **Gestión de inventario →
+   Supervisión de conteo físico** (Administrador y Supervisión).
+   - *Reabrir* la última vuelta terminada: la misma persona la retoma en la app.
+   - *Liberar* la última vuelta (en curso o terminada): se anulan sus capturas
+     y otra persona la cuenta de nuevo. Ambas piden motivo y quedan en la bitácora.
 
 Pendientes conocidos:
 - La cola de envíos vive en memoria: si se cierra la app con capturas sin
   enviar, se pierden (la app lo avisa y no deja terminar la vuelta). Para
   guardarla en el teléfono hace falta agregar `@react-native-async-storage/async-storage`.
-- Reabrir una vuelta terminada por error: hoy solo desde la base; irá en la fase 4.
+- Imprimir etiquetas de ubicación (QR o Code128) desde la web: pendiente.
+- Cerrar la campaña: va con la fase 5 (simulación y aplicación).

@@ -478,7 +478,8 @@ class CongelamientoInventarioAdmin(admin.ModelAdmin):
 
 # ---------------------------------------------------------------- Conteo físico por campaña (fase 1: admin mínimo)
 from .conteo_campana_models import (  # noqa: E402
-    CampanaAlmacen, CampanaConteo, CapturaConteo, CodigoBarrasProducto, LineaConteo, UbicacionVuelta,
+    BitacoraConteo, CampanaAlmacen, CampanaConteo, CapturaConteo, CodigoBarrasProducto, LineaConteo,
+    UbicacionVuelta,
 )
 
 
@@ -544,6 +545,22 @@ class CapturaConteoAdmin(admin.ModelAdmin):
     readonly_fields = [f.name for f in CapturaConteo._meta.fields]
 
     def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(BitacoraConteo)
+class BitacoraConteoAdmin(admin.ModelAdmin):
+    list_display = ('fecha', 'campana', 'ubicacion', 'vuelta', 'accion', 'usuario', 'motivo', 'detalle')
+    list_filter = ('campana', 'accion', 'ubicacion__almacen')
+    search_fields = ('ubicacion__codigo', 'usuario__username', 'motivo')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
         return False
 
     def has_delete_permission(self, request, obj=None):
