@@ -88,6 +88,7 @@ MIDDLEWARE = [
     'inventario.middleware.ControlAccesoRolesMiddleware',
     'inventario.middleware.AgregarContextoAccesoMiddleware',
     'inventario.middleware.LoggingMiddleware',
+    'inventario.middleware.CongelamientoInventarioMiddleware',
 ]
 
 ROOT_URLCONF = 'inventario_hospitalario.urls'
@@ -105,6 +106,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'inventario.context_processors.permisos_usuario',
+                'inventario.context_processors.congelamiento_inventario',
             ],
         },
     },

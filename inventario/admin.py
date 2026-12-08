@@ -457,3 +457,20 @@ from .pedidos_admin import LogErrorPedidoAdmin
 
 # API de interoperabilidad (consumidores externos)
 from .interop_admin import ApiConsumidorAdmin  # noqa: F401
+
+
+from .congelamiento_models import CongelamientoInventario  # noqa: E402
+
+
+@admin.register(CongelamientoInventario)
+class CongelamientoInventarioAdmin(admin.ModelAdmin):
+    """Solo consulta: congelar y liberar se hace desde la pantalla de Congelamiento de inventario."""
+    list_display = ('almacen', 'activo', 'fecha_inicio', 'usuario_inicio', 'motivo', 'fin_previsto', 'fecha_fin', 'usuario_fin')
+    list_filter = ('activo', 'almacen')
+    readonly_fields = [f.name for f in CongelamientoInventario._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

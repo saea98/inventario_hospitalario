@@ -2422,3 +2422,6 @@ class ItemRevision(models.Model):
 
 # Consumidores de API de interoperabilidad (equipos externos)
 from .interop_models import ApiConsumidor  # noqa: E402,F401
+
+# Congelamiento de inventario por almacén (conteo físico)
+from .congelamiento_models import CongelamientoInventario  # noqa: E402,F401
