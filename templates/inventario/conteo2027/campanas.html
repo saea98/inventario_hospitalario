@@ -1,0 +1,66 @@
+{% extends 'base.html' %}
+
+{% block page_title %}Supervisión de conteo físico{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="alert alert-info small">
+        <i class="fas fa-info-circle"></i>
+        El avance cuenta las ubicaciones que tenían existencias en la <strong>foto del sistema</strong> al iniciar el almacén.
+        Las campañas y almacenes se crean e inician desde el admin (<em>Campañas de conteo</em>).
+    </div>
+
+    {% for f in filas %}
+    <div class="card shadow mb-4">
+        <div class="card-header py-3 d-flex justify-content-between align-items-center">
+            <h6 class="m-0 font-weight-bold text-primary">{{ f.campana.nombre }}</h6>
+            <span class="badge bg-secondary">{{ f.campana.get_estado_display }} · {{ f.campana.vueltas }} vueltas</span>
+        </div>
+        <div class="card-body table-responsive">
+            <table class="table table-sm align-middle">
+                <thead>
+                    <tr>
+                        <th>Almacén</th>
+                        <th class="text-end">Ubicaciones con existencia</th>
+                        <th style="min-width: 220px">Completas (3 vueltas)</th>
+                        <th class="text-end">Sin iniciar</th>
+                        <th class="text-end">En curso</th>
+                        <th class="text-end">Fuera de la foto</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for a in f.almacenes %}
+                    <tr>
+                        <td>{{ a.ca.almacen.nombre }}</td>
+                        {% if a.resumen %}
+                            <td class="text-end">{{ a.resumen.ubicaciones_foto }}</td>
+                            <td>
+                                <div class="progress" style="height: 18px">
+                                    <div class="progress-bar bg-success" style="width: {{ a.resumen.porcentaje }}%"></div>
+                                </div>
+                                <small>{{ a.resumen.completas_foto }} de {{ a.resumen.ubicaciones_foto }} ({{ a.resumen.porcentaje }} %)</small>
+                            </td>
+                            <td class="text-end">{{ a.resumen.sin_iniciar_foto }}</td>
+                            <td class="text-end">{{ a.resumen.en_curso }}</td>
+                            <td class="text-end">{{ a.resumen.contadas_fuera_foto }}</td>
+                            <td class="text-nowrap">
+                                <a class="btn btn-sm btn-primary" href="{% url 'conteo2027_almacen' f.campana.pk a.ca.almacen_id %}">Avance</a>
+                                <a class="btn btn-sm btn-outline-danger" href="{% url 'conteo2027_diferencias' f.campana.pk a.ca.almacen_id %}">Diferencias</a>
+                            </td>
+                        {% else %}
+                            <td colspan="6" class="text-muted">Sin iniciar: congela el almacén e inícialo desde el admin.</td>
+                        {% endif %}
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="7" class="text-muted">La campaña no tiene almacenes.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% empty %}
+    <div class="alert alert-secondary">No hay campañas de conteo.</div>
+    {% endfor %}
+</div>
+{% endblock %}

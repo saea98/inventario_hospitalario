@@ -1,0 +1,76 @@
+{% extends 'base.html' %}
+
+{% block page_title %}Diferencias del conteo · {{ ca.almacen.nombre }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <nav class="small mb-3">
+        <a href="{% url 'conteo2027_supervision' %}">Supervisión de conteo</a> ›
+        <a href="{% url 'conteo2027_almacen' campana.pk ca.almacen_id %}">{{ campana.nombre }} › {{ ca.almacen.nombre }}</a> ›
+        Diferencias
+    </nav>
+
+    <div class="alert alert-info small">
+        <i class="fas fa-info-circle"></i>
+        Una fila por <strong>ubicación + clave + lote</strong>. Una vuelta terminada en la que no se capturó la clave cuenta como 0
+        (no encontrado). La fila queda <em>pendiente</em> hasta que la ubicación tiene sus {{ campana.vueltas }} vueltas.
+        La columna <strong>Diferencia</strong> es la última vuelta menos el sistema.
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <form class="d-flex flex-wrap gap-2 align-items-center" method="get">
+                <select name="estado" class="form-select form-select-sm" style="max-width: 260px" onchange="this.form.submit()">
+                    <option value="con_diferencia" {% if estado == 'con_diferencia' %}selected{% endif %}>Con diferencia (vueltas o sistema)</option>
+                    {% for clave, texto, n in opciones %}
+                        <option value="{{ clave }}" {% if estado == clave %}selected{% endif %}>{{ texto }} ({{ n }})</option>
+                    {% endfor %}
+                    <option value="caducidad" {% if estado == 'caducidad' %}selected{% endif %}>Caducidad distinta</option>
+                    <option value="todas" {% if estado == 'todas' %}selected{% endif %}>Todas</option>
+                </select>
+                <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Ubicación, clave o lote" style="max-width: 220px">
+                <button class="btn btn-sm btn-primary">Buscar</button>
+                <a class="btn btn-sm btn-success ms-auto"
+                   href="?estado={{ estado }}&q={{ q|urlencode }}&formato=excel"><i class="fas fa-file-excel"></i> Excel</a>
+            </form>
+        </div>
+        <div class="card-body table-responsive">
+            <table class="table table-sm table-hover align-middle small">
+                <thead>
+                    <tr>
+                        <th>Ubicación</th>
+                        <th>Clave</th>
+                        <th>Lote</th>
+                        <th>Caducidad</th>
+                        <th class="text-end">Sistema</th>
+                        {% for n in rango_vueltas %}<th class="text-end">V{{ n }}</th>{% endfor %}
+                        <th class="text-end">Diferencia</th>
+                        <th>Estado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for f in pagina %}
+                    <tr class="{% if f.estado == 'difiere_vueltas' %}table-warning{% elif f.estado == 'difiere_sistema' %}table-danger{% endif %}">
+                        <td><a href="{% url 'conteo2027_ubicacion' campana.pk f.ubicacion_id %}">{{ f.ubicacion_codigo }}</a></td>
+                        <td title="{{ f.descripcion }}">{{ f.clave_cnis }}<div class="text-muted text-truncate" style="max-width: 280px">{{ f.descripcion }}</div></td>
+                        <td>{{ f.numero_lote }}</td>
+                        <td class="text-nowrap">
+                            {{ f.caducidad_sistema|date:"d/m/Y"|default:"—" }}
+                            {% if f.caducidad_distinta %}<br><span class="text-danger" title="Caducidad capturada en el conteo">{{ f.caducidad_conteo|date:"d/m/Y" }}</span>
+                            {% elif not f.caducidad_sistema and f.caducidad_conteo %}<br>{{ f.caducidad_conteo|date:"d/m/Y" }}{% endif %}
+                        </td>
+                        <td class="text-end">{{ f.sistema|default_if_none:"—" }}</td>
+                        {% for c in f.conteos %}<td class="text-end">{{ c|default_if_none:"—" }}</td>{% endfor %}
+                        <td class="text-end fw-bold">{{ f.diferencia|default_if_none:"" }}</td>
+                        <td>{{ f.tipo }}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="10" class="text-muted">Sin filas con ese filtro.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% include 'inventario/conteo2027/_paginacion.html' %}
+        </div>
+    </div>
+</div>
+{% endblock %}

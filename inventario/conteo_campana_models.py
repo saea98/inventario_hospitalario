@@ -183,3 +183,27 @@ class CodigoBarrasProducto(models.Model):
 
     def __str__(self):
         return f'{self.codigo} → {self.producto.clave_cnis}'
+
+
+class BitacoraConteo(models.Model):
+    """Acciones de supervisión sobre el conteo (reabrir o liberar una vuelta)."""
+    REABRIR = 'REABRIR'
+    LIBERAR = 'LIBERAR'
+    ACCIONES = [
+        (REABRIR, 'Reabrir vuelta'),
+        (LIBERAR, 'Liberar vuelta para recontar'),
+    ]
+
+    campana = models.ForeignKey(CampanaConteo, on_delete=models.CASCADE, related_name='bitacora')
+    ubicacion = models.ForeignKey('inventario.UbicacionAlmacen', on_delete=models.PROTECT, related_name='+')
+    vuelta = models.PositiveSmallIntegerField()
+    accion = models.CharField(max_length=20, choices=ACCIONES)
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    motivo = models.CharField(max_length=255)
+    detalle = models.CharField(max_length=255, blank=True, default='')
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Bitácora de conteo'
+        verbose_name_plural = 'Bitácora de conteo'
+        ordering = ['-fecha']

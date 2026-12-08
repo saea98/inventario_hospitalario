@@ -1,0 +1,146 @@
+{% extends 'base.html' %}
+
+{% block page_title %}Conteo · {{ ubi.codigo }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <nav class="small mb-3">
+        <a href="{% url 'conteo2027_supervision' %}">Supervisión de conteo</a> ›
+        <a href="{% url 'conteo2027_almacen' campana.pk ca.almacen_id %}">{{ campana.nombre }} › {{ ca.almacen.nombre }}</a> ›
+        {{ ubi.codigo }}
+    </nav>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3 d-flex justify-content-between">
+            <h6 class="m-0 font-weight-bold text-primary">Vueltas de {{ ubi.codigo }}</h6>
+            <span class="badge bg-secondary">{{ estado_texto }}</span>
+        </div>
+        <div class="card-body table-responsive">
+            <table class="table table-sm align-middle">
+                <thead><tr><th>Vuelta</th><th>Contó</th><th>Inicio</th><th>Terminó</th><th style="min-width: 460px">Acción</th></tr></thead>
+                <tbody>
+                {% for v in vueltas %}
+                    <tr>
+                        <td>{{ v.vuelta }}</td>
+                        <td>{{ v.usuario.get_full_name|default:v.usuario.username }}</td>
+                        <td>{{ v.fecha_inicio|date:"d/m/Y H:i" }}</td>
+                        <td>{% if v.cerrada %}{{ v.fecha_cierre|date:"d/m/Y H:i" }}{% else %}<span class="badge bg-warning text-dark">En curso</span>{% endif %}</td>
+                        <td>
+                            {% if en_conteo and v == ultima %}
+                            <form method="post" class="d-flex gap-2">
+                                {% csrf_token %}
+                                <input type="hidden" name="vuelta" value="{{ v.vuelta }}">
+                                <input type="text" name="motivo" class="form-control form-control-sm" placeholder="Motivo" required>
+                                {% if v.cerrada %}
+                                <button name="accion" value="reabrir" class="btn btn-sm btn-outline-primary text-nowrap"
+                                        onclick="return confirm('¿Reabrir la vuelta {{ v.vuelta }}? {{ v.usuario.username|escapejs }} podrá seguir capturando en la app.');">
+                                    <i class="fas fa-undo"></i> Reabrir</button>
+                                {% endif %}
+                                <button name="accion" value="liberar" class="btn btn-sm btn-outline-danger text-nowrap"
+                                        onclick="return confirm('¿Liberar la vuelta {{ v.vuelta }}? Se anulan sus capturas y otra persona la tendrá que contar de nuevo.');">
+                                    <i class="fas fa-redo"></i> Liberar para recontar</button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="5" class="text-muted">Nadie ha contado esta ubicación.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            <p class="small text-muted mb-0">
+                <strong>Reabrir:</strong> la misma persona retoma la vuelta en la app y sigue capturando.
+                <strong>Liberar:</strong> se anulan las capturas de esa vuelta y la toma otra persona (no quien ya contó otra vuelta de esta ubicación).
+                Solo se puede actuar sobre la última vuelta.
+            </p>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">Claves: sistema contra conteo</h6>
+        </div>
+        <div class="card-body table-responsive">
+            <table class="table table-sm align-middle small">
+                <thead>
+                    <tr>
+                        <th>Clave</th><th>Lote</th><th>Caducidad</th><th class="text-end">Sistema</th>
+                        {% for n in rango_vueltas %}<th class="text-end">V{{ n }}</th>{% endfor %}
+                        <th class="text-end">Diferencia</th><th>Estado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for f in filas %}
+                    <tr class="{% if f.estado == 'difiere_vueltas' %}table-warning{% elif f.estado == 'difiere_sistema' %}table-danger{% endif %}">
+                        <td>{{ f.clave_cnis }}<div class="text-muted">{{ f.descripcion|truncatechars:90 }}</div></td>
+                        <td>{{ f.numero_lote }}</td>
+                        <td class="text-nowrap">
+                            {{ f.caducidad_sistema|date:"d/m/Y"|default:"—" }}
+                            {% if f.caducidad_distinta %}<br><span class="text-danger">{{ f.caducidad_conteo|date:"d/m/Y" }}</span>{% endif %}
+                        </td>
+                        <td class="text-end">{{ f.sistema|default_if_none:"—" }}</td>
+                        {% for c in f.conteos %}<td class="text-end">{{ c|default_if_none:"—" }}</td>{% endfor %}
+                        <td class="text-end fw-bold">{{ f.diferencia|default_if_none:"" }}</td>
+                        <td>{{ f.tipo }}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="9" class="text-muted">Sin existencias en el sistema ni capturas.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">Capturas</h6>
+        </div>
+        <div class="card-body table-responsive">
+            <table class="table table-sm small">
+                <thead><tr><th>Vuelta</th><th>Hora</th><th>Usuario</th><th>Clave</th><th>Lote</th><th class="text-end">Piezas</th><th>Detalle</th><th>Código leído</th></tr></thead>
+                <tbody>
+                {% for c in capturas %}
+                    <tr class="{% if c.anulada %}text-muted text-decoration-line-through{% endif %}">
+                        <td>{{ c.vuelta }}</td>
+                        <td>{{ c.fecha|date:"d/m/Y H:i" }}</td>
+                        <td>{{ c.usuario.username }}</td>
+                        <td>{{ c.linea.producto.clave_cnis }}</td>
+                        <td>{{ c.linea.numero_lote }}</td>
+                        <td class="text-end">{{ c.cantidad }}</td>
+                        <td>{{ c.detalle }}</td>
+                        <td>{{ c.codigo_leido }}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="8" class="text-muted">Sin capturas.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    {% if bitacora %}
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">Bitácora de supervisión</h6>
+        </div>
+        <div class="card-body table-responsive">
+            <table class="table table-sm small">
+                <thead><tr><th>Fecha</th><th>Supervisor</th><th>Acción</th><th>Vuelta</th><th>Motivo</th><th>Detalle</th></tr></thead>
+                <tbody>
+                {% for b in bitacora %}
+                    <tr>
+                        <td>{{ b.fecha|date:"d/m/Y H:i" }}</td>
+                        <td>{{ b.usuario.username }}</td>
+                        <td>{{ b.get_accion_display }}</td>
+                        <td>{{ b.vuelta }}</td>
+                        <td>{{ b.motivo }}</td>
+                        <td>{{ b.detalle }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
