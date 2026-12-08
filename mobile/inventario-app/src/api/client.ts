@@ -27,6 +27,16 @@ export class ApiError extends Error {
   }
 }
 
+// Arma la cadena de consulta sin URLSearchParams: en React Native solo existe
+// una versión parcial (set/get/has/delete lanzan "not implemented").
+// Omite valores vacíos.
+export function query(params: Record<string, string | number | null | undefined>): string {
+  return Object.entries(params)
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
+    .join('&');
+}
+
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -81,9 +91,7 @@ export const api = {
   almacenes: (token: string) => request<Almacen[]>('/conteos/almacenes', { token }),
 
   ubicaciones: (token: string, almacenId: number, q?: string) => {
-    const params = new URLSearchParams({ almacen_id: String(almacenId) });
-    if (q) params.set('q', q);
-    return request<Ubicacion[]>(`/conteos/ubicaciones?${params}`, { token });
+    return request<Ubicacion[]>(`/conteos/ubicaciones?${query({ almacen_id: almacenId, q })}`, { token });
   },
 
   lotes: (token: string, ubicacionId: number) =>

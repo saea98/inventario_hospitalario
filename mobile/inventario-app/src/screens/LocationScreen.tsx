@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Pressable,
   StyleSheet,
@@ -43,7 +44,10 @@ export function LocationScreen({ navigation }: Props) {
       return;
     }
     const timer = setTimeout(() => {
-      api.ubicaciones(token, almacenId, busqueda || undefined).then(setUbicaciones);
+      api
+        .ubicaciones(token, almacenId, busqueda.trim() || undefined)
+        .then(setUbicaciones)
+        .catch((e: Error) => Alert.alert('No se pudieron buscar ubicaciones', e.message));
     }, 300);
     return () => clearTimeout(timer);
   }, [token, almacenId, busqueda]);

@@ -1,6 +1,6 @@
 // API del conteo físico por campaña (conteo inicial 2027). Conteo ciego: el
 // servidor nunca devuelve existencias del sistema ni conteos de otras vueltas.
-import { request } from './client';
+import { query, request } from './client';
 
 export type AlmacenCampana = { id: number; nombre: string; codigo: string };
 export type Campana = { id: number; nombre: string; vueltas: number; almacenes: AlmacenCampana[] };
@@ -60,7 +60,7 @@ export const conteoApi = {
   campanas: (token: string) => request<Campana[]>('/conteo2027/campanas', { token }),
 
   ubicaciones: (token: string, c: number, a: number, q: string) =>
-    request<UbicacionConteo[]>(`${base(c, a)}/ubicaciones?${new URLSearchParams({ q })}`, { token }),
+    request<UbicacionConteo[]>(`${base(c, a)}/ubicaciones?${query({ q })}`, { token }),
 
   tomar: (token: string, c: number, a: number, ubicacionId: number) =>
     request<{ ubicacion_id: number; codigo: string; vuelta: number }>(
@@ -84,17 +84,17 @@ export const conteoApi = {
     request(`${base(c, a)}/ubicaciones/${ubicacionId}/vueltas/${vuelta}/terminar`, { method: 'POST', token }),
 
   productos: (token: string, q: string) =>
-    request<Producto[]>(`/conteo2027/productos?${new URLSearchParams({ q })}`, { token }),
+    request<Producto[]>(`/conteo2027/productos?${query({ q })}`, { token }),
 
   lotes: (token: string, productoId: number, almacenId: number) =>
     request<LoteConocido[]>(
-      `/conteo2027/productos/${productoId}/lotes?${new URLSearchParams({ almacen_id: String(almacenId) })}`,
+      `/conteo2027/productos/${productoId}/lotes?${query({ almacen_id: almacenId })}`,
       { token },
     ),
 
   interpretar: (token: string, codigo: string, almacenId: number) =>
     request<CodigoInterpretado>(
-      `/conteo2027/codigos/interpretar?${new URLSearchParams({ codigo, almacen_id: String(almacenId) })}`,
+      `/conteo2027/codigos/interpretar?${query({ codigo, almacen_id: almacenId })}`,
       { token },
     ),
 };
