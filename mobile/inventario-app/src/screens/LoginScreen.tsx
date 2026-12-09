@@ -33,7 +33,8 @@ export function LoginScreen() {
   useEffect(() => {
     const actual = getApiUrl();
     setApiUrlDraft(actual);
-    setMostrarServidor(esUrlLocal(actual) || actual !== DEFAULT_API_URL);
+    // En Android abrir el panel si aún no hay URL LAN (facilita pegar la IP).
+    setMostrarServidor(true);
   }, []);
 
   const onSubmit = async () => {
@@ -43,10 +44,17 @@ export function LoginScreen() {
     }
     setLoading(true);
     try {
-      await setApiUrl(apiUrl);
+      const guardada = await setApiUrl(apiUrl);
       await login(username.trim(), password);
+      if (esUrlLocal(guardada)) {
+        // Confirmación útil en pruebas: se ve qué servidor usó.
+        console.log('API URL', guardada);
+      }
     } catch (error) {
-      Alert.alert('Error', error instanceof Error ? error.message : 'No se pudo iniciar sesión');
+      Alert.alert(
+        'Error',
+        `${error instanceof Error ? error.message : 'No se pudo iniciar sesión'}\n\nServidor: ${apiUrl}`,
+      );
     } finally {
       setLoading(false);
     }
@@ -55,9 +63,14 @@ export function LoginScreen() {
   return (
     <KeyboardAvoidingView
       style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'android' ? 24 : 0}
     >
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="always"
+        keyboardDismissMode="on-drag"
+      >
         <Text style={styles.title}>Conteo físico</Text>
         <Text style={styles.subtitle}>Inventario hospitalario</Text>
 
@@ -86,17 +99,22 @@ export function LoginScreen() {
         {mostrarServidor ? (
           <View style={styles.servidorBox}>
             <Text style={styles.hint}>
-              Misma WiFi que este equipo. Preset LAN: {API_URL_LOCAL_EJEMPLO}
-              {'\n'}(no use localhost: en el celular eso apunta al teléfono)
+              Misma WiFi que la Mac. Escriba o pegue la URL completa.
+              {'\n'}Actual sugerida: {API_URL_LOCAL_EJEMPLO}
             </Text>
             <TextInput
               style={[styles.input, styles.inputMono]}
               placeholder={API_URL_LOCAL_EJEMPLO}
               autoCapitalize="none"
               autoCorrect={false}
-              keyboardType="url"
+              autoComplete="off"
+              textContentType="none"
+              // En Android el teclado "url" a veces no deja editar bien; usamos el normal.
+              keyboardType={Platform.OS === 'ios' ? 'url' : 'default'}
+              importantForAutofill="no"
               value={apiUrl}
               onChangeText={setApiUrlDraft}
+              selectTextOnFocus
             />
             <View style={styles.presets}>
               <Pressable
@@ -128,7 +146,7 @@ export function LoginScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: '#f8fafc' },
-  container: { flexGrow: 1, justifyContent: 'center', padding: 24 },
+  container: { flexGrow: 1, justifyContent: 'center', padding: 24, paddingBottom: 48 },
   title: { fontSize: 28, fontWeight: '700', color: '#0f766e', marginBottom: 4 },
   subtitle: { fontSize: 16, color: '#64748b', marginBottom: 32 },
   input: {
@@ -152,7 +170,7 @@ const styles = StyleSheet.create({
     borderColor: '#a7f3d0',
   },
   hint: { color: '#475569', fontSize: 12, marginBottom: 8, lineHeight: 18 },
-  presets: { flexDirection: 'row', gap: 8, marginBottom: 4 },
+  presets: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 4 },
   presetBtn: {
     backgroundColor: '#fff',
     borderWidth: 1,

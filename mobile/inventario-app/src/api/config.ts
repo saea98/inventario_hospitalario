@@ -5,8 +5,8 @@ export const API_URL_KEY = 'inventario_api_url';
 
 export const API_URL_PRODUCCION = 'https://inventarios.almacen.proyectosceib.com.mx/api/v1';
 
-/** URL LAN de pruebas en vivo (IP WiFi de este equipo de desarrollo). */
-export const API_URL_LOCAL_EJEMPLO = 'http://192.168.100.61:8700/api/v1';
+/** URL LAN de pruebas en vivo (IP WiFi actual de este equipo). */
+export const API_URL_LOCAL_EJEMPLO = 'http://192.168.1.128:8700/api/v1';
 
 function fromBuildConfig(): string {
   const fromEnv = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');

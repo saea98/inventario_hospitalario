@@ -8,8 +8,8 @@ export default ({ config }) => {
     ...config,
     name: 'Inventario Conteo',
     slug: 'inventario-app',
-    // 1.2.0: URL de API configurable en login (pruebas LAN) + HTTP cleartext.
-    version: '1.2.0',
+    // 1.2.1: cleartext Android vía expo-build-properties + campo URL usable en Android.
+    version: '1.2.1',
     orientation: 'portrait',
     userInterfaceStyle: 'light',
     icon: './assets/icon.png',
@@ -59,6 +59,15 @@ export default ({ config }) => {
           cameraPermission: 'La cámara se usa para leer los códigos de barras de las cajas y de las ubicaciones durante el conteo.',
           microphonePermission: 'La app no graba audio.',
           recordAudioAndroid: false,
+        },
+      ],
+      // En Android 9+ HTTP (LAN) se bloquea si no se habilita cleartext de forma nativa.
+      [
+        'expo-build-properties',
+        {
+          android: {
+            usesCleartextTraffic: true,
+          },
         },
       ],
     ],
