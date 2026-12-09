@@ -1,19 +1,16 @@
-import Constants from 'expo-constants';
+import { getApiUrl } from './config';
 
-function resolveApiUrl(): string {
-  const fromEnv = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
-  if (fromEnv) return fromEnv;
-
-  const fromExtra = (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl?.replace(
-    /\/$/,
-    '',
-  );
-  if (fromExtra) return fromExtra;
-
-  return 'http://localhost:8700/api/v1';
-}
-
-const API_URL = resolveApiUrl();
+export {
+  API_URL_LOCAL_EJEMPLO,
+  API_URL_PRODUCCION,
+  DEFAULT_API_URL,
+  esUrlLocal,
+  getApiUrl,
+  loadApiUrl,
+  normalizarApiUrl,
+  resetApiUrl,
+  setApiUrl,
+} from './config';
 
 type RequestOptions = {
   method?: string;
@@ -48,7 +45,8 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     headers.Authorization = `Bearer ${options.token}`;
   }
 
-  const response = await fetch(`${API_URL}${path}`, {
+  const base = getApiUrl();
+  const response = await fetch(`${base}${path}`, {
     method: options.method || 'GET',
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,

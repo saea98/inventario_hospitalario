@@ -1,7 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
-import { api, LoginResponse } from '../api/client';
+import { api, loadApiUrl, LoginResponse } from '../api/client';
 
 type AuthState = {
   token: string | null;
@@ -23,6 +23,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     (async () => {
+      await loadApiUrl();
       const storedToken = await SecureStore.getItemAsync(TOKEN_KEY);
       const storedUser = await SecureStore.getItemAsync(USER_KEY);
       if (storedToken && storedUser) {

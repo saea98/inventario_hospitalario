@@ -8,9 +8,8 @@ export default ({ config }) => {
     ...config,
     name: 'Inventario Conteo',
     slug: 'inventario-app',
-    // 1.1.0: agrega expo-camera (módulo nativo). Con runtimeVersion = appVersion,
-    // las builds 1.0.0 no reciben por OTA código que necesita la cámara.
-    version: '1.1.0',
+    // 1.2.0: URL de API configurable en login (pruebas LAN) + HTTP cleartext.
+    version: '1.2.0',
     orientation: 'portrait',
     userInterfaceStyle: 'light',
     icon: './assets/icon.png',
@@ -24,6 +23,11 @@ export default ({ config }) => {
       bundleIdentifier: 'mx.proyectosceib.inventario.conteo',
       infoPlist: {
         ITSAppUsesNonExemptEncryption: false,
+        // Permite http://IP-LAN:8700/api/v1 en pruebas WiFi.
+        NSAppTransportSecurity: {
+          NSAllowsArbitraryLoads: true,
+          NSAllowsLocalNetworking: true,
+        },
       },
     },
     android: {
@@ -32,6 +36,7 @@ export default ({ config }) => {
         foregroundImage: './assets/adaptive-icon.png',
         backgroundColor: '#0f766e',
       },
+      usesCleartextTraffic: true,
     },
     extra: {
       apiUrl,
