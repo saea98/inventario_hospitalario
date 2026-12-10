@@ -14,6 +14,7 @@ import {
   nuevoIdCliente,
   Producto,
   textoDesdeFecha,
+  unidadDe,
   VerificacionLote,
 } from '../api/conteo2027';
 import { useAuth } from '../context/AuthContext';
@@ -26,6 +27,15 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Conteo2027Captura'>;
 
 // Con más lotes que esto, la lista se recorta y el campo de lote sirve de filtro.
 const LOTES_A_LA_VISTA = 12;
+
+// Sin desglose (lo que se escribe en el campo único) arriba de esto se pide confirmar.
+const TOTAL_A_CONFIRMAR = 1000;
+
+// Piezas por caja que este teléfono ya capturó por campaña + clave + lote. Solo en memoria y solo
+// de este teléfono: no revela nada de otras vueltas (el conteo sigue a ciegas).
+const porCajaRecordado = new Map<string, number>();
+
+const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 const entero = (t: string) => {
   const n = parseInt(t.replace(/\D/g, ''), 10);
@@ -58,6 +68,8 @@ export function CapturaScreen({ route, navigation }: Props) {
   const [cajas, setCajas] = useState('');
   const [porCaja, setPorCaja] = useState('');
   const [sueltas, setSueltas] = useState('');
+  // true si "por caja" se llenó solo con lo recordado (se reemplaza si cambia el lote).
+  const [porCajaAuto, setPorCajaAuto] = useState(false);
   const [guardadas, setGuardadas] = useState(0);
 
   useEffect(() => {
@@ -118,13 +130,44 @@ export function CapturaScreen({ route, navigation }: Props) {
   const loteNuevo = Boolean(verificacionActual && !verificacionActual.existe);
 
   const caducidadIso = fechaDesdeTexto(caducidad);
-  const total = entero(cajas) * entero(porCaja) + entero(sueltas);
+  const unidad = unidadDe(producto);
+  const nCajas = unidad.desglose ? entero(cajas) : 0;
+  const nPorCaja = unidad.desglose ? entero(porCaja) : 0;
+  const nSueltas = entero(sueltas);
+  const total = nCajas * nPorCaja + nSueltas;
   const detalle = useMemo(() => {
+    if (!unidad.desglose) return '';
     const partes = [];
-    if (entero(cajas) && entero(porCaja)) partes.push(`${entero(cajas)} cajas × ${entero(porCaja)}`);
-    if (entero(sueltas)) partes.push(`${entero(sueltas)} sueltas`);
+    if (nCajas && nPorCaja) partes.push(`${nCajas} cajas × ${nPorCaja}`);
+    if (nSueltas) partes.push(`${nSueltas} sueltas`);
     return partes.join(' + ');
-  }, [cajas, porCaja, sueltas]);
+  }, [unidad.desglose, nCajas, nPorCaja, nSueltas]);
+
+  // Captura a medias: cajas sin cuántas trae cada una, o "por caja" tecleado sin cajas.
+  const incompleto = unidad.desglose
+    ? nCajas > 0 && !nPorCaja
+      ? `Falta cuántas ${unidad.plural} trae cada caja.`
+      : nPorCaja > 0 && !nCajas && !porCajaAuto
+        ? 'Falta el número de cajas (o borra "por caja" si solo hay sueltas).'
+        : ''
+    : '';
+
+  const llave = producto ? `${campanaId}|${producto.id}|${normalizarLote(lote)}` : '';
+  const recordado = llave ? porCajaRecordado.get(llave) : undefined;
+
+  // Al elegir clave + lote, "por caja" se llena con lo que este teléfono ya capturó para ese lote.
+  useEffect(() => {
+    if (!unidad.desglose || (porCaja !== '' && !porCajaAuto)) return;
+    if (recordado) {
+      setPorCaja(String(recordado));
+      setPorCajaAuto(true);
+    } else if (porCajaAuto) {
+      setPorCaja('');
+      setPorCajaAuto(false);
+    }
+    // Solo cuando cambia la clave o el lote.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [llave]);
 
   const elegirProducto = (p: Producto) => {
     setProducto(p);
@@ -171,6 +214,7 @@ export function CapturaScreen({ route, navigation }: Props) {
     setFabricacion(null);
     setCajas('');
     setPorCaja('');
+    setPorCajaAuto(false);
     setSueltas('');
     setInterpretado(null);
     setUltimoLeido('');
@@ -196,30 +240,46 @@ export function CapturaScreen({ route, navigation }: Props) {
   const guardar = async () => {
     if (!producto) return Alert.alert('Falta la clave', 'Elige la clave CNIS del producto.');
     if (caducidad && !caducidadIso) return Alert.alert('Caducidad inválida', 'Escríbela como DD/MM/AAAA.');
-    if (total <= 0) return Alert.alert('Falta la cantidad', 'Captura cajas × piezas por caja y/o piezas sueltas.');
+    if (incompleto) return Alert.alert('Captura incompleta', incompleto);
+    if (total <= 0) return Alert.alert('Falta la cantidad', `Captura la cantidad en ${unidad.plural}.`);
+
+    // Todo lo que conviene leer antes de guardar va en una sola confirmación.
+    const avisos: string[] = [];
+    if (nCajas) {
+      avisos.push(
+        `${nCajas} cajas × ${nPorCaja} = ${unidad.texto(nCajas * nPorCaja)}` +
+          (nSueltas ? ` + ${nSueltas} fuera de caja` : '') +
+          `\nTotal: ${unidad.texto(total)}`,
+      );
+    } else if (total >= TOTAL_A_CONFIRMAR) {
+      avisos.push(`Total: ${unidad.texto(total)}. Es una cantidad grande: revisa que no sobre un dígito.`);
+    }
+    if (recordado && nCajas && nPorCaja !== recordado) {
+      avisos.push(`Antes capturaste ${recordado} por caja para este lote; ahora ${nPorCaja}.`);
+    }
     if (await esLoteNuevo()) {
-      return Alert.alert(
-        'Lote nuevo',
+      avisos.push(
         `El lote ${lote.trim()} no existe en el sistema para ${producto.clave_cnis}. ` +
-          'Revisa la etiqueta: si es correcto, se dará de alta al aplicar el conteo.',
-        [
-          { text: 'Corregir', style: 'cancel' },
-          { text: 'Es correcto, guardar', onPress: registrar },
-        ],
+          'Si la etiqueta dice eso, se dará de alta al aplicar el conteo.',
       );
     }
-    registrar();
+    if (!avisos.length) return registrar();
+    Alert.alert('Confirma la captura', avisos.join('\n\n'), [
+      { text: 'Corregir', style: 'cancel' },
+      { text: 'Guardar', onPress: registrar },
+    ]);
   };
 
   const registrar = () => {
     if (!producto) return;
     const loteFinal = lote.trim() || 'S/L';
     const id = nuevoIdCliente();
+    if (nCajas && nPorCaja && llave) porCajaRecordado.set(llave, nPorCaja);
     agregar({
       campanaId,
       almacenId,
       ubicacionId,
-      etiqueta: `${producto.clave_cnis} lote ${loteFinal}: ${total} pzas`,
+      etiqueta: `${producto.clave_cnis} lote ${loteFinal}: ${unidad.texto(total)}`,
       body: {
         id_cliente: id,
         vuelta,
@@ -314,6 +374,9 @@ export function CapturaScreen({ route, navigation }: Props) {
           <Text style={estilos.filaTitulo}>{producto.clave_cnis}</Text>
           <Text style={estilos.filaSub} numberOfLines={3}>
             {producto.descripcion}
+          </Text>
+          <Text style={[estilos.filaSub, { color: '#0f172a', fontWeight: '700', marginTop: 4 }]}>
+            Se cuenta en {unidad.plural.toUpperCase()}
           </Text>
           <Text style={[estilos.filaSub, { color: COLOR }]}>Tocar para cambiar</Text>
         </Pressable>
@@ -421,34 +484,69 @@ export function CapturaScreen({ route, navigation }: Props) {
             </Text>
           ) : null}
 
-          <Text style={estilos.label}>Cantidad</Text>
-          <View style={estilos.filaHorizontal}>
-            <TextInput
-              style={[estilos.input, { flex: 1 }]}
-              placeholder="Cajas"
-              keyboardType="number-pad"
-              value={cajas}
-              onChangeText={setCajas}
-            />
-            <TextInput
-              style={[estilos.input, { flex: 1 }]}
-              placeholder="Pzas por caja"
-              keyboardType="number-pad"
-              value={porCaja}
-              onChangeText={setPorCaja}
-            />
-          </View>
-          <TextInput
-            style={[estilos.input, { marginTop: 8 }]}
-            placeholder="Piezas sueltas"
-            keyboardType="number-pad"
-            value={sueltas}
-            onChangeText={setSueltas}
-          />
-          <Text style={estilos.total}>{total.toLocaleString('es-MX')} pzas</Text>
+          {unidad.desglose ? (
+            <>
+              <Text style={estilos.label}>Cantidad en {unidad.plural}</Text>
+              <View style={estilos.filaHorizontal}>
+                <View style={{ flex: 1 }}>
+                  <Text style={estilos.sub}>Cajas</Text>
+                  <TextInput
+                    style={estilos.input}
+                    placeholder="0"
+                    keyboardType="number-pad"
+                    value={cajas}
+                    onChangeText={setCajas}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={estilos.sub}>{mayuscula(unidad.plural)} por caja</Text>
+                  <TextInput
+                    style={estilos.input}
+                    placeholder="0"
+                    keyboardType="number-pad"
+                    value={porCaja}
+                    onChangeText={(t) => {
+                      setPorCaja(t);
+                      setPorCajaAuto(false);
+                    }}
+                  />
+                </View>
+              </View>
+              {porCajaAuto ? (
+                <Text style={estilos.sub}>Lleno con lo que ya capturaste de este lote; cámbialo si la caja trae otra cantidad.</Text>
+              ) : null}
+              <Text style={[estilos.sub, { marginTop: 8 }]}>{mayuscula(unidad.plural)} fuera de caja</Text>
+              <TextInput
+                style={estilos.input}
+                placeholder="0"
+                keyboardType="number-pad"
+                value={sueltas}
+                onChangeText={setSueltas}
+              />
+            </>
+          ) : (
+            <>
+              <Text style={estilos.label}>Cantidad en {unidad.plural.toUpperCase()}</Text>
+              <Text style={estilos.sub}>El sistema lleva esta clave en {unidad.plural}: cuenta cajas, no piezas.</Text>
+              <TextInput
+                style={estilos.input}
+                placeholder="0"
+                keyboardType="number-pad"
+                value={sueltas}
+                onChangeText={setSueltas}
+              />
+            </>
+          )}
+          <Text style={estilos.total}>{unidad.texto(total)}</Text>
           {detalle ? <Text style={[estilos.sub, { textAlign: 'center' }]}>{detalle}</Text> : null}
+          {incompleto ? (
+            <Text style={[estilos.sub, { textAlign: 'center', color: '#b91c1c', marginTop: 4 }]}>{incompleto}</Text>
+          ) : null}
 
-          <Pressable style={[estilos.boton, total <= 0 && estilos.deshabilitado]} onPress={guardar}>
+          <Pressable
+            style={[estilos.boton, (total <= 0 || Boolean(incompleto)) && estilos.deshabilitado]}
+            onPress={guardar}
+          >
             <Text style={estilos.botonTexto}>Guardar</Text>
           </Pressable>
         </>

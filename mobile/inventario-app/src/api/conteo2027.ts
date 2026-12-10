@@ -22,13 +22,49 @@ export type LineaVuelta = {
   linea_id: number;
   clave_cnis: string;
   descripcion: string;
+  /** Unidad en que el sistema lleva la existencia (PIEZA, CAJA, ENVASE…). Falta en servidores viejos. */
+  unidad_medida?: string;
   numero_lote: string;
   fecha_caducidad: string | null;
   total: number;
   capturas: CapturaLinea[];
 };
 
-export type Producto = { id: number; clave_cnis: string; descripcion: string };
+export type Producto = { id: number; clave_cnis: string; descripcion: string; unidad_medida?: string };
+
+/** Unidades que ya son la caja: se cuentan con un solo número, sin multiplicar por piezas por caja. */
+const UNIDADES_CAJA = ['CAJA', 'CAJAS'];
+
+export type Unidad = {
+  /** Como viene del catálogo, en mayúsculas: PIEZA, CAJA, ENVASE… */
+  nombre: string;
+  /** true: se captura cajas × unidades por caja + sueltas; false: un solo número (la unidad es la caja). */
+  desglose: boolean;
+  /** "1 pieza", "3 piezas", "2 envases". */
+  texto: (n: number) => string;
+  /** "piezas", "envases". */
+  plural: string;
+};
+
+function pluralDe(singular: string): string {
+  if (/[aeiou]$/.test(singular)) return `${singular}s`;
+  if (singular.endsWith('z')) return `${singular.slice(0, -1)}ces`;
+  if (/[lnrd]$/.test(singular)) return `${singular}es`;
+  return `${singular}s`;
+}
+
+/** Unidad de conteo de un producto; sin dato (servidor viejo) se asume pieza. */
+export function unidadDe(p?: { unidad_medida?: string | null } | null): Unidad {
+  const nombre = (p?.unidad_medida || 'PIEZA').trim().toUpperCase() || 'PIEZA';
+  const singular = nombre.toLowerCase();
+  const plural = pluralDe(singular);
+  return {
+    nombre,
+    desglose: !UNIDADES_CAJA.includes(nombre),
+    plural,
+    texto: (n: number) => `${n.toLocaleString('es-MX')} ${n === 1 ? singular : plural}`,
+  };
+}
 export type LoteConocido = { numero_lote: string; fecha_caducidad: string | null; en_este_almacen: boolean };
 
 /** ¿El lote tecleado existe para la clave? Si no, lotes parecidos (sin cantidades). */
