@@ -28,7 +28,7 @@
                     <select class="form-select" id="institucion" name="institucion">
                         <option value="">Todas</option>
                         {% for inst in instituciones %}
-                        <option value="{{ inst.id }}" {% if filtros.selected_institucion_id == inst.id %}selected{% endif %}>{{ inst.denominacion|default:inst.nombre|truncatechars:50 }}</option>
+                        <option value="{{ inst.id }}" {% if filtros.selected_institucion_id == inst.id %}selected{% endif %}>{{ inst.denominacion|default:inst.nombre }}{% if inst.clue %} ({{ inst.clue }}){% endif %}</option>
                         {% endfor %}
                     </select>
                 </div>

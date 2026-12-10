@@ -49,7 +49,7 @@
                     <select class="form-control" id="institucion" name="institucion">
                         <option value="">Todas</option>
                         {% for inst in instituciones %}
-                        <option value="{{ inst.id }}" {% if filtro_institucion == inst.id|stringformat:"s" %}selected{% endif %}>{{ inst.denominacion|truncatechars:40 }}</option>
+                        <option value="{{ inst.id }}" {% if filtro_institucion == inst.id|stringformat:"s" %}selected{% endif %}>{{ inst.denominacion }}{% if inst.clue %} ({{ inst.clue }}){% endif %}</option>
                         {% endfor %}
                     </select>
                 </div>
