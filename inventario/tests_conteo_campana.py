@@ -184,6 +184,17 @@ class VerificarLoteTests(ConteoBase):
         self.assertEqual((r['existe'], r['parecidos']), (False, []))
 
 
+class UnidadTests(ConteoBase):
+    def test_unidad_en_busqueda_y_en_mi_vuelta(self):
+        self.producto.unidad_medida = ' Caja '
+        self.producto.save()
+        self.assertEqual(sc.buscar_productos(self.producto.clave_cnis)[0]['unidad_medida'], 'CAJA')
+        self.tomar(self.ana)
+        self.capturar(self.ana, 1, 3)
+        lineas = sc.lineas_de_mi_vuelta(self.campana.pk, self.almacen.pk, self.ubi['A'].pk, 1, self.ana)
+        self.assertEqual((lineas[0]['unidad_medida'], lineas[0]['total']), ('CAJA', 3))
+
+
 class CodigosTests(ConteoBase):
     def test_codigo_conocido_da_la_clave(self):
         CodigoBarrasProducto.objects.create(codigo='7501075725605', producto=self.producto, registrado_por=self.usuario)

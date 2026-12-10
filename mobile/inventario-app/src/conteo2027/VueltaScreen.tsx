@@ -5,7 +5,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Pressable, Text, View } from 'react-native';
 
-import { conteoApi, fechaLegible, LineaVuelta } from '../api/conteo2027';
+import { conteoApi, fechaLegible, LineaVuelta, unidadDe } from '../api/conteo2027';
 import { useAuth } from '../context/AuthContext';
 import { RootStackParamList } from '../navigation/types';
 import { useColaCapturas } from './ColaCapturas';
@@ -70,7 +70,7 @@ export function VueltaScreen({ route, navigation }: Props) {
     const total = (lineas || []).reduce((s, l) => s + l.total, 0);
     Alert.alert(
       `Terminar vuelta ${vuelta}`,
-      `${ubicacionCodigo}: ${(lineas || []).length} claves, ${total.toLocaleString('es-MX')} piezas.\n\n` +
+      `${ubicacionCodigo}: ${(lineas || []).length} claves, ${total.toLocaleString('es-MX')} unidades en total.\n\n` +
         'Lo que no capturaste cuenta como no encontrado. Después ya no podrás modificar esta vuelta.',
       [
         { text: 'Seguir contando' },
@@ -147,17 +147,17 @@ export function VueltaScreen({ route, navigation }: Props) {
             </Text>
             <Text style={estilos.filaSub}>
               {item.fecha_caducidad ? `Cad. ${fechaLegible(item.fecha_caducidad)} · ` : ''}
-              <Text style={{ fontWeight: '700', color: '#0f172a' }}>{item.total.toLocaleString('es-MX')} pzas</Text>
+              <Text style={{ fontWeight: '700', color: '#0f172a' }}>{unidadDe(item).texto(item.total)}</Text>
             </Text>
             {abierta === item.linea_id
               ? item.capturas.map((c) => (
                   <Pressable
                     key={c.id}
-                    onPress={() => anular(c.id, `${c.cantidad} pzas de las ${c.hora}`)}
+                    onPress={() => anular(c.id, `${unidadDe(item).texto(c.cantidad)} de las ${c.hora}`)}
                     style={{ marginTop: 6 }}
                   >
                     <Text style={estilos.filaSub}>
-                      {c.hora} · {c.cantidad} pzas {c.detalle ? `(${c.detalle})` : ''} — anular
+                      {c.hora} · {unidadDe(item).texto(c.cantidad)} {c.detalle ? `(${c.detalle})` : ''} — anular
                     </Text>
                   </Pressable>
                 ))

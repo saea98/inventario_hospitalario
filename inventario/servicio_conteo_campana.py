@@ -210,6 +210,7 @@ def lineas_de_mi_vuelta(campana_id, almacen_id, ubicacion_id, vuelta, usuario) -
             'linea_id': l.pk,
             'clave_cnis': l.producto.clave_cnis,
             'descripcion': (l.producto.descripcion or '')[:120],
+            'unidad_medida': (l.producto.unidad_medida or 'PIEZA').strip().upper(),
             'numero_lote': l.numero_lote,
             'fecha_caducidad': l.fecha_caducidad.isoformat() if l.fecha_caducidad else None,
             'total': 0,
@@ -350,7 +351,7 @@ def buscar_productos(texto: str, limite: int = 30) -> list:
     filas = list(qs.order_by('clave_cnis')[:limite])
     if exacto and exacto not in filas:
         filas.insert(0, exacto)
-    return [{'id': p.pk, 'clave_cnis': p.clave_cnis, 'descripcion': (p.descripcion or '')[:160]} for p in filas]
+    return [_producto_dict(p) for p in filas]
 
 
 def lotes_conocidos(producto_id: int, almacen_id: int, limite: int = 100) -> list:
@@ -497,7 +498,9 @@ def interpretar_codigo(codigo: str, almacen_id: int) -> CodigoInterpretado:
 
 
 def _producto_dict(p):
-    return {'id': p.pk, 'clave_cnis': p.clave_cnis, 'descripcion': (p.descripcion or '')[:160]}
+    # unidad_medida: la unidad en que el sistema lleva la existencia; la app cuenta en esa unidad.
+    return {'id': p.pk, 'clave_cnis': p.clave_cnis, 'descripcion': (p.descripcion or '')[:160],
+            'unidad_medida': (p.unidad_medida or 'PIEZA').strip().upper()}
 
 
 def asociar_codigo_producto(codigo: str, producto, usuario):
