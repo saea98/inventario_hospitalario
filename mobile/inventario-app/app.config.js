@@ -8,8 +8,8 @@ export default ({ config }) => {
     ...config,
     name: 'Inventario Conteo',
     slug: 'inventario-app',
-    // 1.2.1: cleartext Android vía expo-build-properties + campo URL usable en Android.
-    version: '1.2.1',
+    // 1.2.2: captura en unidad del sistema + menos errores de cantidad.
+    version: '1.2.2',
     orientation: 'portrait',
     userInterfaceStyle: 'light',
     icon: './assets/icon.png',
