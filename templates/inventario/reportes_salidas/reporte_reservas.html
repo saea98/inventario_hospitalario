@@ -249,7 +249,7 @@ $(document).ready(function() {
             url: '/reportes/salidas/reservas/' + reservaId + '/liberar/',
             method: 'POST',
             headers: {
-                'X-CSRFToken': getCookie('csrftoken')
+                'X-CSRFToken': '{{ csrf_token }}'
             },
             success: function(response) {
                 if (response.exito) {
