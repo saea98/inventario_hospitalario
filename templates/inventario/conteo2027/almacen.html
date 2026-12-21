@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 
-{% block page_title %}Avance del conteo · {{ ca.almacen.nombre }}{% endblock %}
+{% block page_title %}Dashboard conteo · {{ ca.almacen.nombre }}{% endblock %}
 
 {% block content %}
 <div class="container-fluid">
@@ -8,6 +8,41 @@
         <a href="{% url 'conteo2027_supervision' %}">Supervisión de conteo</a> ›
         {{ campana.nombre }} › {{ ca.almacen.nombre }}
     </nav>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <h1 class="h4 mb-0">Dashboard · {{ ca.almacen.nombre }}</h1>
+            <div class="text-muted small">{{ campana.nombre }}{% if ca.cerrado %} · <span class="badge bg-dark">cerrado</span>{% endif %}</div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-primary btn-sm" href="{% url 'conteo2027_seguimiento' campana.pk ca.almacen_id %}">
+                <i class="fas fa-search"></i> Seguimiento detallado
+            </a>
+            <a class="btn btn-outline-danger btn-sm" href="{% url 'conteo2027_diferencias' campana.pk ca.almacen_id %}">Diferencias</a>
+            <a class="btn btn-outline-danger btn-sm" href="{% url 'conteo2027_lotes' campana.pk ca.almacen_id %}">Por lote</a>
+            <a class="btn btn-outline-success btn-sm" href="{% url 'conteo2027_carpeta' campana.pk ca.almacen_id %}">
+                <i class="fas fa-folder-open"></i> Carpeta de inventario
+            </a>
+            <a class="btn btn-outline-dark btn-sm" href="{% url 'conteo2027_aplicacion' campana.pk ca.almacen_id %}">Cerrar y aplicar</a>
+        </div>
+    </div>
+
+    <form class="card shadow-sm mb-4" method="get" action="{% url 'conteo2027_seguimiento' campana.pk ca.almacen_id %}">
+        <div class="card-body py-3">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label small mb-1" for="q">Búsqueda rápida</label>
+                    <input type="text" class="form-control" id="q" name="q" placeholder="Ubicación, clave CNIS o lote…">
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-primary w-100"><i class="fas fa-search"></i> Buscar</button>
+                </div>
+                <div class="col-md-6 text-muted small">
+                    Abre el seguimiento detallado. Ahí puedes filtrar por ubicación, clave y lote por separado.
+                </div>
+            </div>
+        </div>
+    </form>
 
     {% if no_encontrados %}
     <div class="alert alert-danger small">
@@ -17,99 +52,194 @@
     </div>
     {% endif %}
 
-    <div class="row g-3 mb-4">
+    <div class="row g-3 mb-3">
         <div class="col-md-3">
-            <div class="card shadow h-100"><div class="card-body">
-                <div class="small text-muted">Ubicaciones completas</div>
-                <div class="h4 mb-1">{{ resumen.completas_foto }} / {{ resumen.ubicaciones_foto }}</div>
-                <div class="progress" style="height: 8px">
-                    <div class="progress-bar bg-success" style="width: {{ resumen.porcentaje }}%"></div>
+            <a class="text-decoration-none text-reset" href="{% url 'conteo2027_seguimiento' campana.pk ca.almacen_id %}?estado=completa">
+                <div class="card shadow h-100 border-success">
+                    <div class="card-body">
+                        <div class="small text-muted">Avance (foto del sistema)</div>
+                        <div class="h3 mb-1">{{ kpi.porcentaje }}%</div>
+                        <div class="progress mb-2" style="height: 8px">
+                            <div class="progress-bar bg-success" style="width: {{ kpi.porcentaje }}%"></div>
+                        </div>
+                        <div class="small">{{ kpi.completas_foto }} / {{ kpi.ubicaciones_foto }} ubicaciones completas</div>
+                        <div class="small text-muted">{{ kpi.claves_foto|floatformat:0 }} claves · {{ kpi.piezas_foto|floatformat:0 }} piezas en foto</div>
+                    </div>
                 </div>
-                <div class="small text-muted mt-1">{{ resumen.porcentaje }} % de las que tenían existencia</div>
-            </div></div>
+            </a>
         </div>
         <div class="col-md-3">
-            <div class="card shadow h-100"><div class="card-body">
-                <div class="small text-muted">Vueltas terminadas</div>
-                {% for n, total in resumen.cerradas_por_vuelta.items %}
-                    <div>Vuelta {{ n }}: <strong>{{ total }}</strong> ubicaciones</div>
-                {% endfor %}
-            </div></div>
+            <div class="card shadow h-100">
+                <div class="card-body">
+                    <div class="small text-muted mb-2">Pendientes de conteo</div>
+                    <a class="d-flex justify-content-between small mb-1 text-decoration-none" href="{% url 'conteo2027_seguimiento' campana.pk ca.almacen_id %}?estado=sin_iniciar">
+                        <span>Sin iniciar</span><strong>{{ kpi.sin_iniciar_foto }}</strong>
+                    </a>
+                    <a class="d-flex justify-content-between small mb-1 text-decoration-none" href="{% url 'conteo2027_seguimiento' campana.pk ca.almacen_id %}?estado=en_curso">
+                        <span>En curso</span><strong>{{ kpi.en_curso }}</strong>
+                    </a>
+                    <a class="d-flex justify-content-between small mb-1 text-decoration-none" href="{% url 'conteo2027_seguimiento' campana.pk ca.almacen_id %}?estado=parcial">
+                        <span>Vueltas pendientes</span><strong>{{ kpi.parciales }}</strong>
+                    </a>
+                    <a class="d-flex justify-content-between small text-decoration-none" href="{% url 'conteo2027_seguimiento' campana.pk ca.almacen_id %}?estado=fuera_foto">
+                        <span>Fuera de la foto</span><strong>{{ kpi.contadas_fuera_foto }}</strong>
+                    </a>
+                </div>
+            </div>
         </div>
         <div class="col-md-3">
-            <div class="card shadow h-100"><div class="card-body">
-                <div class="small text-muted">Pendientes</div>
-                <div>Sin iniciar: <strong>{{ resumen.sin_iniciar_foto }}</strong></div>
-                <div>En curso: <strong>{{ resumen.en_curso }}</strong></div>
-                <div>Con vueltas pendientes: <strong>{{ resumen.parciales }}</strong></div>
-                <div class="small text-muted mt-1">Contadas fuera de la foto: {{ resumen.contadas_fuera_foto }}</div>
-            </div></div>
+            <a class="text-decoration-none text-reset" href="{% url 'conteo2027_diferencias' campana.pk ca.almacen_id %}">
+                <div class="card shadow h-100 border-danger">
+                    <div class="card-body">
+                        <div class="small text-muted">Diferencias (ubicación + clave + lote)</div>
+                        <div class="h3 mb-1 text-danger">{{ kpi.filas_con_diferencia }}</div>
+                        <div class="small">Vueltas distintas: <strong>{{ kpi.filas_difieren_vueltas }}</strong></div>
+                        <div class="small">Distinto al sistema: <strong>{{ kpi.filas_difieren_sistema }}</strong></div>
+                        <div class="small">Caducidad distinta: <strong>{{ kpi.caducidad_distinta }}</strong></div>
+                        <div class="small text-muted mt-1">{{ kpi.ubicaciones_con_diferencia }} ubicación(es) afectadas</div>
+                    </div>
+                </div>
+            </a>
         </div>
         <div class="col-md-3">
-            <div class="card shadow h-100"><div class="card-body">
-                <div class="small text-muted">Claves (CNIS + lote + ubicación)</div>
-                {% for texto, n in resumen_dif %}
-                    <div>{{ texto }}: <strong>{{ n }}</strong></div>
-                {% endfor %}
-                <a class="btn btn-sm btn-outline-danger mt-2" href="{% url 'conteo2027_diferencias' campana.pk ca.almacen_id %}">Ver diferencias</a>
-                <a class="btn btn-sm btn-outline-danger mt-2" href="{% url 'conteo2027_lotes' campana.pk ca.almacen_id %}">Por lote</a>
-                <a class="btn btn-sm btn-outline-dark mt-2" href="{% url 'conteo2027_aplicacion' campana.pk ca.almacen_id %}">Cerrar y aplicar</a>
-            </div></div>
+            <a class="text-decoration-none text-reset" href="{% url 'conteo2027_lotes' campana.pk ca.almacen_id %}">
+                <div class="card shadow h-100 {% if kpi.lotes_no_encontrados %}border-danger{% endif %}">
+                    <div class="card-body">
+                        <div class="small text-muted">Lotes (todo el almacén)</div>
+                        <div class="h3 mb-1 {% if kpi.lotes_no_encontrados %}text-danger{% endif %}">{{ kpi.lotes_no_encontrados }}</div>
+                        <div class="small">No encontrados</div>
+                        <div class="small mt-2">Faltantes: <strong>{{ kpi.lotes_faltantes }}</strong></div>
+                        <div class="small">Sobrantes: <strong>{{ kpi.lotes_sobrantes }}</strong></div>
+                        <div class="small text-muted mt-1">Coinciden: {{ kpi.filas_coinciden }} · Pendientes: {{ kpi.filas_pendientes }}</div>
+                    </div>
+                </div>
+            </a>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-6">
+            <div class="card shadow h-100">
+                <div class="card-header py-2"><h6 class="m-0 small font-weight-bold text-primary">Vueltas terminadas</h6></div>
+                <div class="card-body">
+                    {% for n, total in kpi.cerradas_por_vuelta.items %}
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span>Vuelta {{ n }}</span>
+                        <div class="flex-grow-1 mx-3">
+                            <div class="progress" style="height: 6px">
+                                {% widthratio total kpi.ubicaciones_foto 100 as pct %}
+                                <div class="progress-bar" style="width: {{ pct }}%"></div>
+                            </div>
+                        </div>
+                        <strong>{{ total }}</strong>
+                    </div>
+                    {% empty %}
+                    <div class="text-muted small">Sin vueltas registradas.</div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card shadow h-100">
+                <div class="card-header py-2"><h6 class="m-0 small font-weight-bold text-primary">Estado de filas</h6></div>
+                <div class="card-body">
+                    {% for texto, n in resumen_dif %}
+                    <div class="d-flex justify-content-between small mb-1">
+                        <span>{{ texto }}</span><strong>{{ n }}</strong>
+                    </div>
+                    {% endfor %}
+                    <div class="mt-3 d-flex flex-wrap gap-2">
+                        <a class="btn btn-sm btn-outline-primary" href="{% url 'conteo2027_seguimiento' campana.pk ca.almacen_id %}?estado=diferencias">Ubicaciones con diferencias</a>
+                        <a class="btn btn-sm btn-outline-secondary" href="{% url 'conteo2027_seguimiento' campana.pk ca.almacen_id %}">Ver todo el seguimiento</a>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 
     <div class="card shadow mb-4">
-        <div class="card-header py-3">
-            <form class="d-flex gap-2 align-items-center" method="get">
-                <h6 class="m-0 me-auto font-weight-bold text-primary">Ubicaciones</h6>
-                <select name="estado" class="form-select form-select-sm" style="max-width: 220px" onchange="this.form.submit()">
-                    <option value="">Todas</option>
-                    {% for clave, texto in estados_ubicacion.items %}
-                        <option value="{{ clave }}" {% if estado == clave %}selected{% endif %}>{{ texto }}</option>
-                    {% endfor %}
-                    <option value="diferencias" {% if estado == 'diferencias' %}selected{% endif %}>Con diferencias</option>
-                    <option value="fuera_foto" {% if estado == 'fuera_foto' %}selected{% endif %}>Fuera de la foto</option>
-                </select>
-                <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Código de ubicación" style="max-width: 200px">
-                <button class="btn btn-sm btn-primary">Buscar</button>
-            </form>
+        <div class="card-header py-2 d-flex justify-content-between align-items-center">
+            <h6 class="m-0 small font-weight-bold text-primary">Carga por usuario</h6>
+            <span class="small text-muted">Radiografía de trabajo en este almacén</span>
         </div>
-        <div class="card-body table-responsive">
-            <table class="table table-sm table-hover align-middle small">
-                <thead>
+        <div class="card-body table-responsive p-0">
+            <table class="table table-sm table-hover align-middle small mb-0">
+                <thead class="table-light">
                     <tr>
-                        <th>Ubicación</th>
-                        <th class="text-end">Claves sistema</th>
-                        <th class="text-end">Piezas sistema</th>
-                        {% for n in rango_vueltas %}<th>Vuelta {{ n }}</th>{% endfor %}
-                        <th>Estado</th>
-                        <th class="text-end">Diferencias</th>
+                        <th>Usuario</th>
+                        <th class="text-end">Ubicaciones</th>
+                        <th class="text-end">Vueltas cerradas</th>
+                        <th class="text-end">Vueltas abiertas</th>
+                        <th class="text-end">Capturas</th>
+                        <th class="text-end">Piezas capturadas</th>
+                        <th>Última actividad</th>
                     </tr>
                 </thead>
                 <tbody>
-                {% for u in pagina %}
+                {% for u in carga_usuarios %}
                     <tr>
-                        <td><a href="{% url 'conteo2027_ubicacion' campana.pk u.ubicacion.pk %}">{{ u.ubicacion.codigo }}</a>
-                            {% if not u.en_foto %}<span class="badge bg-info text-dark">fuera de la foto</span>{% endif %}</td>
-                        <td class="text-end">{{ u.claves_foto }}</td>
-                        <td class="text-end">{{ u.piezas_foto }}</td>
-                        {% for v in u.por_vuelta %}
-                            <td>
-                                {% if v %}
-                                    {% if v.cerrada %}<i class="fas fa-check text-success"></i>{% else %}<i class="fas fa-spinner text-warning"></i>{% endif %}
-                                    {{ v.usuario.username }}
-                                {% else %}<span class="text-muted">—</span>{% endif %}
-                            </td>
-                        {% endfor %}
-                        <td>{{ u.estado_texto }}</td>
-                        <td class="text-end">{% if u.diferencias %}<span class="badge bg-danger">{{ u.diferencias }}</span>{% endif %}</td>
+                        <td>
+                            <strong>{{ u.nombre }}</strong>
+                            {% if u.nombre != u.username %}<div class="text-muted">{{ u.username }}</div>{% endif %}
+                        </td>
+                        <td class="text-end">{{ u.ubicaciones }}</td>
+                        <td class="text-end">
+                            <strong>{{ u.vueltas_cerradas }}</strong>
+                            {% if u.por_vuelta_cerrada %}
+                            <div class="text-muted" style="font-size: 0.75rem">
+                                {% for n, c in u.por_vuelta_cerrada.items %}V{{ n }}:{{ c }}{% if not forloop.last %} · {% endif %}{% endfor %}
+                            </div>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">{% if u.vueltas_abiertas %}<span class="badge bg-warning text-dark">{{ u.vueltas_abiertas }}</span>{% else %}0{% endif %}</td>
+                        <td class="text-end">{{ u.capturas }}</td>
+                        <td class="text-end">{{ u.piezas|floatformat:0 }}</td>
+                        <td class="text-nowrap">{% if u.ultima_actividad %}{{ u.ultima_actividad|date:"d/m/Y H:i" }}{% else %}—{% endif %}</td>
                     </tr>
                 {% empty %}
-                    <tr><td colspan="9" class="text-muted">Sin ubicaciones con ese filtro.</td></tr>
+                    <tr><td colspan="7" class="text-muted p-3">Aún no hay vueltas tomadas en este almacén.</td></tr>
                 {% endfor %}
                 </tbody>
             </table>
-            {% include 'inventario/conteo2027/_paginacion.html' %}
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-2 d-flex justify-content-between align-items-center">
+            <h6 class="m-0 small font-weight-bold text-primary">Ubicaciones en curso</h6>
+            <a class="btn btn-sm btn-outline-primary" href="{% url 'conteo2027_seguimiento' campana.pk ca.almacen_id %}?estado=en_curso">Ver todas</a>
+        </div>
+        <div class="card-body table-responsive p-0">
+            <table class="table table-sm table-hover align-middle small mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Ubicación</th>
+                        <th>Usuario</th>
+                        <th class="text-end">Vuelta</th>
+                        <th class="text-end">Claves</th>
+                        <th class="text-end">Capturas</th>
+                        <th class="text-end">Piezas</th>
+                        <th class="text-end">Minutos abierta</th>
+                        <th>Desde</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for u in ubicaciones_curso %}
+                    <tr>
+                        <td><a href="{% url 'conteo2027_ubicacion' campana.pk u.ubicacion_id %}">{{ u.ubicacion_codigo }}</a></td>
+                        <td>{{ u.nombre }}{% if u.nombre != u.username %} <span class="text-muted">({{ u.username }})</span>{% endif %}</td>
+                        <td class="text-end">{{ u.vuelta }}</td>
+                        <td class="text-end">{{ u.claves }}</td>
+                        <td class="text-end">{{ u.capturas }}</td>
+                        <td class="text-end">{{ u.piezas|floatformat:0 }}</td>
+                        <td class="text-end">{% if u.minutos_abierta >= 60 %}<span class="text-danger fw-bold">{{ u.minutos_abierta }}</span>{% else %}{{ u.minutos_abierta }}{% endif %}</td>
+                        <td class="text-nowrap">{{ u.fecha_inicio|date:"d/m/Y H:i" }}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="8" class="text-muted p-3">No hay ubicaciones con vuelta abierta.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
         </div>
     </div>
 </div>

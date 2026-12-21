@@ -117,6 +117,214 @@ def resumen_almacen(campana, almacen) -> dict:
     }
 
 
+def kpi_almacen(campana, almacen, filas_dif: list = None, filas_lote: list = None) -> dict:
+    """Resumen para el dashboard de supervisión: avance + diferencias + lotes."""
+    if filas_dif is None:
+        filas_dif = diferencias(campana, almacen)
+    if filas_lote is None:
+        filas_lote = lotes_almacen(campana, almacen, filas_dif)
+    r = resumen_almacen(campana, almacen)
+    rd = resumen_diferencias(filas_dif)
+    rl = resumen_lotes(filas_lote)
+    con_dif = rd[DIFIERE_VUELTAS] + rd[DIFIERE_SISTEMA]
+    return {
+        **r,
+        'filas_pendientes': rd[PENDIENTE],
+        'filas_coinciden': rd[COINCIDE],
+        'filas_difieren_vueltas': rd[DIFIERE_VUELTAS],
+        'filas_difieren_sistema': rd[DIFIERE_SISTEMA],
+        'filas_con_diferencia': con_dif,
+        'caducidad_distinta': sum(1 for f in filas_dif if f.caducidad_distinta),
+        'lotes_no_encontrados': rl[LOTE_NO_ENCONTRADO],
+        'lotes_faltantes': rl.get(LOTE_FALTANTE, 0),
+        'lotes_sobrantes': rl.get(LOTE_SOBRANTE, 0),
+        'ubicaciones_con_diferencia': len({
+            f.ubicacion_id for f in filas_dif if f.estado in (DIFIERE_VUELTAS, DIFIERE_SISTEMA)
+        }),
+    }
+
+
+def carga_por_usuario(campana, almacen) -> list:
+    """Radiografía de carga: vueltas, ubicaciones y capturas por usuario del almacén."""
+    por_ubi = _vueltas_por_ubicacion(campana, almacen)
+    por_user = defaultdict(lambda: {
+        'usuario_id': None, 'username': '', 'nombre': '',
+        'ubicaciones': set(), 'vueltas_cerradas': 0, 'vueltas_abiertas': 0,
+        'por_vuelta_cerrada': defaultdict(int),
+        'ultima_actividad': None,
+    })
+    for uv_list in por_ubi.values():
+        for uv in uv_list:
+            u = uv.usuario
+            d = por_user[u.pk]
+            d['usuario_id'] = u.pk
+            d['username'] = u.username
+            d['nombre'] = (getattr(u, 'get_full_name', lambda: '')() or '').strip() or u.username
+            d['ubicaciones'].add(uv.ubicacion_id)
+            if uv.cerrada:
+                d['vueltas_cerradas'] += 1
+                d['por_vuelta_cerrada'][uv.vuelta] += 1
+            else:
+                d['vueltas_abiertas'] += 1
+            momento = uv.fecha_cierre or uv.fecha_inicio
+            if momento and (d['ultima_actividad'] is None or momento > d['ultima_actividad']):
+                d['ultima_actividad'] = momento
+
+    caps = (
+        CapturaConteo.objects.filter(
+            linea__campana=campana, linea__ubicacion__almacen=almacen, anulada=False,
+        )
+        .values('usuario_id')
+        .annotate(capturas=Count('id'), piezas=Sum('cantidad'))
+    )
+    capturas_user = {r['usuario_id']: r for r in caps}
+
+    salida = []
+    for uid, d in por_user.items():
+        cap = capturas_user.get(uid, {})
+        salida.append({
+            'usuario_id': d['usuario_id'],
+            'username': d['username'],
+            'nombre': d['nombre'],
+            'ubicaciones': len(d['ubicaciones']),
+            'vueltas_cerradas': d['vueltas_cerradas'],
+            'vueltas_abiertas': d['vueltas_abiertas'],
+            'capturas': cap.get('capturas', 0) or 0,
+            'piezas': cap.get('piezas', 0) or 0,
+            'por_vuelta_cerrada': dict(d['por_vuelta_cerrada']),
+            'ultima_actividad': d['ultima_actividad'],
+        })
+    # Usuarios con capturas pero sin vuelta visible (caso raro) no se listan; basta con vueltas.
+    salida.sort(key=lambda x: (-x['vueltas_cerradas'], -x['vueltas_abiertas'], -x['capturas'], x['username']))
+    return salida
+
+
+def ubicaciones_en_curso(campana, almacen, limite: int = 50) -> list:
+    """Ubicaciones con vuelta abierta: quién, desde cuándo y cuánto lleva capturado."""
+    abiertas = (
+        UbicacionVuelta.objects.filter(
+            campana=campana, ubicacion__almacen=almacen, fecha_cierre__isnull=True,
+        )
+        .select_related('ubicacion', 'usuario')
+        .order_by('fecha_inicio')
+    )
+    ids_uv = [(uv.ubicacion_id, uv.vuelta, uv.usuario_id) for uv in abiertas]
+    if not ids_uv:
+        return []
+
+    # Capturas vigentes por ubicación+vuelta (del usuario de la vuelta).
+    from django.db.models import Q
+    q = Q()
+    for ubi_id, vuelta, _uid in ids_uv:
+        q |= Q(linea__ubicacion_id=ubi_id, vuelta=vuelta)
+    agregados = {
+        (r['linea__ubicacion_id'], r['vuelta']): r
+        for r in (
+            CapturaConteo.objects.filter(linea__campana=campana, anulada=False)
+            .filter(q)
+            .values('linea__ubicacion_id', 'vuelta')
+            .annotate(
+                capturas=Count('id'),
+                piezas=Sum('cantidad'),
+                claves=Count('linea_id', distinct=True),
+            )
+        )
+    }
+
+    ahora = timezone.now()
+    salida = []
+    for uv in abiertas[:limite]:
+        agg = agregados.get((uv.ubicacion_id, uv.vuelta), {})
+        mins = int((ahora - uv.fecha_inicio).total_seconds() // 60) if uv.fecha_inicio else 0
+        salida.append({
+            'ubicacion_id': uv.ubicacion_id,
+            'ubicacion_codigo': uv.ubicacion.codigo,
+            'vuelta': uv.vuelta,
+            'username': uv.usuario.username,
+            'nombre': (uv.usuario.get_full_name() or '').strip() or uv.usuario.username,
+            'fecha_inicio': uv.fecha_inicio,
+            'minutos_abierta': mins,
+            'capturas': agg.get('capturas', 0) or 0,
+            'claves': agg.get('claves', 0) or 0,
+            'piezas': agg.get('piezas', 0) or 0,
+        })
+    return salida
+
+
+def _aplicar_estado_ubicacion(ubicaciones: list, estado: str) -> list:
+    if estado == 'diferencias':
+        return [u for u in ubicaciones if u['diferencias']]
+    if estado == 'fuera_foto':
+        return [u for u in ubicaciones if not u['en_foto']]
+    if estado in ESTADOS_UBICACION:
+        return [u for u in ubicaciones if u['estado'] == estado]
+    return ubicaciones
+
+
+def filtrar_ubicaciones(ubicaciones: list, *, estado: str = '', ubicacion: str = '',
+                        clave: str = '', lote: str = '', q: str = '', filas_dif: list = None) -> list:
+    """Filtros del seguimiento: estado + ubicación/clave/lote (AND) o q libre (OR)."""
+    ubicaciones = _aplicar_estado_ubicacion(ubicaciones, estado)
+    filas_dif = filas_dif or []
+    ubi_q = (ubicacion or '').strip().upper()
+    clave_q = (clave or '').strip().upper()
+    lote_q = (lote or '').strip().upper()
+    q = (q or '').strip().upper()
+
+    if q and not (ubi_q or clave_q or lote_q):
+        ids = {
+            f.ubicacion_id for f in filas_dif
+            if q in (f.clave_cnis or '').upper()
+            or q in (f.numero_lote or '').upper()
+            or q in (f.descripcion or '').upper()
+            or q in (f.ubicacion_codigo or '').upper()
+        }
+        return [u for u in ubicaciones
+                if q in u['ubicacion'].codigo.upper() or u['ubicacion'].pk in ids]
+
+    if ubi_q:
+        ubicaciones = [u for u in ubicaciones if ubi_q in u['ubicacion'].codigo.upper()]
+    if clave_q or lote_q:
+        ids = set()
+        for f in filas_dif:
+            if clave_q and clave_q not in (f.clave_cnis or '').upper() and clave_q not in (f.descripcion or '').upper():
+                continue
+            if lote_q and lote_q not in (f.numero_lote or '').upper():
+                continue
+            ids.add(f.ubicacion_id)
+        ubicaciones = [u for u in ubicaciones if u['ubicacion'].pk in ids]
+    return ubicaciones
+
+
+def filtrar_diferencias(filas: list, *, estado: str = 'con_diferencia',
+                        ubicacion: str = '', clave: str = '', lote: str = '', q: str = '') -> list:
+    """Filtros de diferencias / seguimiento (campos separados o q libre)."""
+    if estado == 'con_diferencia':
+        filas = [f for f in filas if f.estado in (DIFIERE_VUELTAS, DIFIERE_SISTEMA)]
+    elif estado == 'caducidad':
+        filas = [f for f in filas if f.caducidad_distinta]
+    elif estado in ESTADOS_FILA:
+        filas = [f for f in filas if f.estado == estado]
+
+    ubi_q = (ubicacion or '').strip().upper()
+    clave_q = (clave or '').strip().upper()
+    lote_q = (lote or '').strip().upper()
+    q = (q or '').strip().upper()
+    if ubi_q:
+        filas = [f for f in filas if ubi_q in f.ubicacion_codigo.upper()]
+    if clave_q:
+        filas = [f for f in filas if clave_q in (f.clave_cnis or '').upper()
+                 or clave_q in (f.descripcion or '').upper()]
+    if lote_q:
+        filas = [f for f in filas if lote_q in (f.numero_lote or '').upper()]
+    if q and not (ubi_q or clave_q or lote_q):
+        filas = [f for f in filas if q in f.ubicacion_codigo.upper()
+                 or q in (f.clave_cnis or '').upper()
+                 or q in (f.numero_lote or '').upper()
+                 or q in (f.descripcion or '').upper()]
+    return filas
+
+
 # ---------------------------------------------------------------- diferencias
 
 @dataclass
@@ -168,8 +376,9 @@ class FilaDiferencia:
 def diferencias(campana, almacen, ubicacion_id: int = None) -> list:
     """Una fila por ubicación + clave + lote, uniendo la foto del sistema con lo contado.
 
-    Una vuelta terminada sin capturas para la fila cuenta como 0 (no encontrado);
-    una vuelta sin terminar queda vacía y la fila queda pendiente.
+    Una vuelta terminada sin capturas para la fila cuenta como 0 (no encontrado).
+    Una vuelta en curso muestra la cantidad capturada hasta ahora (provisional) y la
+    fila sigue en pendiente hasta cerrar las vueltas de la campaña.
     """
     foto = FotoSistemaConteo.objects.filter(campana=campana, ubicacion__almacen=almacen).select_related(
         'ubicacion', 'lote', 'lote__producto')
@@ -182,9 +391,12 @@ def diferencias(campana, almacen, ubicacion_id: int = None) -> list:
         vueltas = vueltas.filter(ubicacion_id=ubicacion_id)
 
     cerradas = defaultdict(set)
+    abiertas = defaultdict(set)
     for uv in vueltas:
         if uv.cerrada:
             cerradas[uv.ubicacion_id].add(uv.vuelta)
+        else:
+            abiertas[uv.ubicacion_id].add(uv.vuelta)
 
     filas = {}
     for f in foto:
@@ -220,13 +432,22 @@ def diferencias(campana, almacen, ubicacion_id: int = None) -> list:
             fila.lote_linea_id = linea.lote_id
             fila.caducidad_conteo = linea.fecha_caducidad
         hechas = cerradas[fila.ubicacion_id]
-        fila.conteos = [
-            ((linea.cantidad_vuelta(n) if linea else None) or 0) if n in hechas else None
-            for n in range(1, campana.vueltas + 1)
-        ]
-        if fila.sistema is None and not any(fila.conteos) and (not linea or not _tiene_capturas_vigentes(linea)):
+        en_curso = abiertas[fila.ubicacion_id]
+        conteos = []
+        for n in range(1, campana.vueltas + 1):
+            if n in hechas:
+                # Vuelta cerrada: sin captura = 0 (no encontrado).
+                conteos.append((linea.cantidad_vuelta(n) if linea else None) or 0)
+            elif n in en_curso:
+                # Provisional: lo capturado hasta ahora (None si aún no hay línea/cantidad).
+                conteos.append(linea.cantidad_vuelta(n) if linea else None)
+            else:
+                conteos.append(None)
+        fila.conteos = conteos
+        tiene_avance = any(c is not None for c in fila.conteos)
+        if fila.sistema is None and not tiene_avance and (not linea or not _tiene_capturas_vigentes(linea)):
             continue  # línea cuyas capturas se anularon todas: no hay nada que comparar
-        if len(hechas) < campana.vueltas or None in fila.conteos:
+        if len(hechas) < campana.vueltas or any(c is None for c in fila.conteos):
             fila.estado = PENDIENTE
         elif len(set(fila.conteos)) > 1:
             fila.estado = DIFIERE_VUELTAS

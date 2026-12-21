@@ -186,12 +186,19 @@ class VistasTests(SupervisionBase):
         for nombre, kw in (
             ('conteo2027_supervision', {}),
             ('conteo2027_almacen', {'campana_id': self.campana.pk, 'almacen_id': self.almacen.pk}),
+            ('conteo2027_seguimiento', {'campana_id': self.campana.pk, 'almacen_id': self.almacen.pk}),
             ('conteo2027_diferencias', {'campana_id': self.campana.pk, 'almacen_id': self.almacen.pk}),
             ('conteo2027_lotes', {'campana_id': self.campana.pk, 'almacen_id': self.almacen.pk}),
             ('conteo2027_ubicacion', {'campana_id': self.campana.pk, 'ubicacion_id': self.ubi['A'].pk}),
         ):
             r = self.client.get(reverse(nombre, kwargs=kw))
             self.assertEqual(r.status_code, 200, nombre)
+        r = self.client.get(reverse('conteo2027_almacen', args=[self.campana.pk, self.almacen.pk]))
+        self.assertContains(r, 'Dashboard')
+        self.assertContains(r, 'Seguimiento detallado')
+        r = self.client.get(reverse('conteo2027_seguimiento', args=[self.campana.pk, self.almacen.pk]),
+                            {'clave': 'x-no-existe'})
+        self.assertEqual(r.status_code, 200)
         r = self.client.get(reverse('conteo2027_diferencias', args=[self.campana.pk, self.almacen.pk]))
         self.assertContains(r, 'Vueltas distintas')
 

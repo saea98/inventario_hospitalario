@@ -301,3 +301,10 @@ LOGGING = {
         'level': 'DEBUG' if DEBUG else 'INFO',
     },
 }
+
+# Carpeta del inventario físico (Conteo 2027): fuentes de financiamiento que se reportan
+# como recursos propios (Anexo 5). Las demás van al Anexo 4 (IMSS-BIENESTAR).
+# Ejemplo en .env: CONTEO_FUENTES_RECURSOS_PROPIOS=ASF,SIN FUENTE
+CONTEO_FUENTES_RECURSOS_PROPIOS = [
+    f.strip().upper() for f in config('CONTEO_FUENTES_RECURSOS_PROPIOS', default='').split(',') if f.strip()
+]
