@@ -11,6 +11,7 @@ from .views_carga_masiva import (
 )
 from . import views_congelamiento
 from . import views_supervision_conteo
+from . import views_carpeta_conteo
 from .views_reporte_ubicaciones_vacias import reporte_ubicaciones_vacias, exportar_ubicaciones_vacias_excel, exportar_ubicaciones_vacias_pdf
 from .views_ubicaciones_almacen import lista_ubicaciones_almacen, crear_ubicacion_almacen, editar_ubicacion_almacen
 from .views_reporte_inventario_detallado import (
@@ -63,6 +64,8 @@ urlpatterns = [
     path('inventario/conteo2027/', views_supervision_conteo.campanas, name='conteo2027_supervision'),
     path('inventario/conteo2027/<int:campana_id>/almacen/<int:almacen_id>/', views_supervision_conteo.almacen,
          name='conteo2027_almacen'),
+    path('inventario/conteo2027/<int:campana_id>/almacen/<int:almacen_id>/seguimiento/',
+         views_supervision_conteo.seguimiento, name='conteo2027_seguimiento'),
     path('inventario/conteo2027/<int:campana_id>/almacen/<int:almacen_id>/diferencias/',
          views_supervision_conteo.diferencias, name='conteo2027_diferencias'),
     path('inventario/conteo2027/<int:campana_id>/almacen/<int:almacen_id>/lotes/',
@@ -71,6 +74,10 @@ urlpatterns = [
          name='conteo2027_ubicacion'),
     path('inventario/conteo2027/<int:campana_id>/almacen/<int:almacen_id>/aplicacion/',
          views_supervision_conteo.aplicacion, name='conteo2027_aplicacion'),
+    path('inventario/conteo2027/<int:campana_id>/almacen/<int:almacen_id>/carpeta/',
+         views_carpeta_conteo.carpeta, name='conteo2027_carpeta'),
+    path('inventario/conteo2027/<int:campana_id>/concentrado/', views_carpeta_conteo.concentrado,
+         name='conteo2027_concentrado'),
     path('lotes/<int:pk>/eliminar/', views.eliminar_lote, name='eliminar_lote'),
     path('lotes/<int:pk>/marcar-caducado/', views.marcar_lote_caducado, name='marcar_lote_caducado'),
     path('lotes/<int:pk>/crear-alerta/', views.crear_alerta_lote, name='crear_alerta_lote'),

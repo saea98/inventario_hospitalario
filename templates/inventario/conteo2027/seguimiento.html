@@ -1,0 +1,147 @@
+{% extends 'base.html' %}
+
+{% block page_title %}Seguimiento · {{ ca.almacen.nombre }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <nav class="small mb-3">
+        <a href="{% url 'conteo2027_supervision' %}">Supervisión de conteo</a> ›
+        <a href="{% url 'conteo2027_almacen' campana.pk ca.almacen_id %}">{{ campana.nombre }} › {{ ca.almacen.nombre }}</a> ›
+        Seguimiento
+    </nav>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h1 class="h4 mb-0">Seguimiento detallado</h1>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'conteo2027_almacen' campana.pk ca.almacen_id %}">← Dashboard</a>
+            <a class="btn btn-sm btn-outline-danger" href="{% url 'conteo2027_diferencias' campana.pk ca.almacen_id %}?ubicacion={{ ubicacion|urlencode }}&clave={{ clave|urlencode }}&lote={{ lote|urlencode }}&q={{ q|urlencode }}">Diferencias</a>
+            <a class="btn btn-sm btn-outline-danger" href="{% url 'conteo2027_lotes' campana.pk ca.almacen_id %}?q={{ q|default:clave|default:lote }}">Por lote</a>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <form method="get" class="row g-2 align-items-end">
+                <div class="col-md-2">
+                    <label class="form-label small mb-0" for="estado">Estado ubicación</label>
+                    <select name="estado" id="estado" class="form-select form-select-sm">
+                        <option value="">Todas</option>
+                        {% for clave_e, texto in estados_ubicacion.items %}
+                        <option value="{{ clave_e }}" {% if estado == clave_e %}selected{% endif %}>{{ texto }}</option>
+                        {% endfor %}
+                        <option value="diferencias" {% if estado == 'diferencias' %}selected{% endif %}>Con diferencias</option>
+                        <option value="fuera_foto" {% if estado == 'fuera_foto' %}selected{% endif %}>Fuera de la foto</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small mb-0" for="ubicacion">Ubicación</label>
+                    <input type="text" class="form-control form-control-sm" id="ubicacion" name="ubicacion" value="{{ ubicacion }}" placeholder="Ej. C06.01.01">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small mb-0" for="clave">Clave</label>
+                    <input type="text" class="form-control form-control-sm" id="clave" name="clave" value="{{ clave }}" placeholder="CNIS o descripción">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small mb-0" for="lote">Lote</label>
+                    <input type="text" class="form-control form-control-sm" id="lote" name="lote" value="{{ lote }}" placeholder="Número de lote">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small mb-0" for="q">Texto libre</label>
+                    <input type="text" class="form-control form-control-sm" id="q" name="q" value="{{ q }}" placeholder="Cualquiera de los tres">
+                </div>
+                <div class="col-md-2 d-flex gap-1">
+                    <button type="submit" class="btn btn-sm btn-primary flex-grow-1"><i class="fas fa-search"></i> Buscar</button>
+                    <a class="btn btn-sm btn-outline-secondary" href="{% url 'conteo2027_seguimiento' campana.pk ca.almacen_id %}">Limpiar</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-2 d-flex justify-content-between align-items-center">
+            <h6 class="m-0 font-weight-bold text-primary">Ubicaciones <span class="badge bg-secondary">{{ total_ubicaciones }}</span></h6>
+        </div>
+        <div class="card-body table-responsive">
+            <table class="table table-sm table-hover align-middle small">
+                <thead>
+                    <tr>
+                        <th>Ubicación</th>
+                        <th class="text-end">Claves sistema</th>
+                        <th class="text-end">Piezas sistema</th>
+                        {% for n in rango_vueltas %}<th>Vuelta {{ n }}</th>{% endfor %}
+                        <th>Estado</th>
+                        <th class="text-end">Diferencias</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for u in pagina %}
+                    <tr>
+                        <td>
+                            <a href="{% url 'conteo2027_ubicacion' campana.pk u.ubicacion.pk %}">{{ u.ubicacion.codigo }}</a>
+                            {% if not u.en_foto %}<span class="badge bg-info text-dark">fuera de la foto</span>{% endif %}
+                        </td>
+                        <td class="text-end">{{ u.claves_foto }}</td>
+                        <td class="text-end">{{ u.piezas_foto }}</td>
+                        {% for v in u.por_vuelta %}
+                            <td>
+                                {% if v %}
+                                    {% if v.cerrada %}<i class="fas fa-check text-success"></i>{% else %}<i class="fas fa-spinner text-warning"></i>{% endif %}
+                                    {{ v.usuario.username }}
+                                {% else %}<span class="text-muted">—</span>{% endif %}
+                            </td>
+                        {% endfor %}
+                        <td>{{ u.estado_texto }}</td>
+                        <td class="text-end">{% if u.diferencias %}<span class="badge bg-danger">{{ u.diferencias }}</span>{% endif %}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="9" class="text-muted">Sin ubicaciones con ese filtro.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% include 'inventario/conteo2027/_paginacion.html' %}
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-2 d-flex justify-content-between align-items-center">
+            <h6 class="m-0 font-weight-bold text-primary">Clave / lote <span class="badge bg-secondary">{{ total_filas }}</span></h6>
+            <span class="small text-muted">Incluye avance de vueltas aún abiertas (provisional hasta cerrar la vuelta en la app)</span>
+        </div>
+        <div class="card-body table-responsive">
+            <table class="table table-sm table-hover align-middle small">
+                <thead>
+                    <tr>
+                        <th>Ubicación</th>
+                        <th>Clave</th>
+                        <th>Lote</th>
+                        <th class="text-end">Sistema</th>
+                        {% for n in rango_vueltas %}<th class="text-end">V{{ n }}</th>{% endfor %}
+                        <th class="text-end">Diferencia</th>
+                        <th>Estado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for f in pagina_filas %}
+                    <tr class="{% if f.estado == 'difiere_vueltas' %}table-warning{% elif f.estado == 'difiere_sistema' %}table-danger{% endif %}">
+                        <td><a href="{% url 'conteo2027_ubicacion' campana.pk f.ubicacion_id %}">{{ f.ubicacion_codigo }}</a></td>
+                        <td title="{{ f.descripcion }}">{{ f.clave_cnis }}
+                            <div class="text-muted text-truncate" style="max-width: 260px">{{ f.descripcion }}</div>
+                        </td>
+                        <td>{{ f.numero_lote }}</td>
+                        <td class="text-end">{{ f.sistema|default_if_none:"—" }}</td>
+                        {% for c in f.conteos %}<td class="text-end">{{ c|default_if_none:"—" }}</td>{% endfor %}
+                        <td class="text-end fw-bold">{{ f.diferencia|default_if_none:"" }}</td>
+                        <td>{{ f.tipo }}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="10" class="text-muted">Sin filas con ese filtro.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% with pagina=pagina_filas page_param='page_filas' %}
+            {% include 'inventario/conteo2027/_paginacion.html' %}
+            {% endwith %}
+        </div>
+    </div>
+</div>
+{% endblock %}

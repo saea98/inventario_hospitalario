@@ -12,26 +12,44 @@
 
     <div class="alert alert-info small">
         <i class="fas fa-info-circle"></i>
-        Una fila por <strong>ubicación + clave + lote</strong>. Una vuelta terminada en la que no se capturó la clave cuenta como 0
-        (no encontrado). La fila queda <em>pendiente</em> hasta que la ubicación tiene sus {{ campana.vueltas }} vueltas.
-        La columna <strong>Diferencia</strong> es la última vuelta menos el sistema.
+        Una fila por <strong>ubicación + clave + lote</strong>. Una vuelta terminada sin captura cuenta como 0 (no encontrado).
+        Si la vuelta sigue abierta se muestra la cantidad capturada hasta ahora (provisional) y el estado queda
+        <em>pendiente</em> hasta completar las {{ campana.vueltas }} vueltas. La <strong>Diferencia</strong> usa la última vuelta cerrada.
     </div>
 
     <div class="card shadow mb-4">
         <div class="card-header py-3">
-            <form class="d-flex flex-wrap gap-2 align-items-center" method="get">
-                <select name="estado" class="form-select form-select-sm" style="max-width: 260px" onchange="this.form.submit()">
-                    <option value="con_diferencia" {% if estado == 'con_diferencia' %}selected{% endif %}>Con diferencia (vueltas o sistema)</option>
-                    {% for clave, texto, n in opciones %}
-                        <option value="{{ clave }}" {% if estado == clave %}selected{% endif %}>{{ texto }} ({{ n }})</option>
-                    {% endfor %}
-                    <option value="caducidad" {% if estado == 'caducidad' %}selected{% endif %}>Caducidad distinta</option>
-                    <option value="todas" {% if estado == 'todas' %}selected{% endif %}>Todas</option>
-                </select>
-                <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Ubicación, clave o lote" style="max-width: 220px">
+            <form class="d-flex flex-wrap gap-2 align-items-end" method="get">
+                <div>
+                    <label class="form-label small mb-0">Estado</label>
+                    <select name="estado" class="form-select form-select-sm" style="max-width: 260px" onchange="this.form.submit()">
+                        <option value="con_diferencia" {% if estado == 'con_diferencia' %}selected{% endif %}>Con diferencia (vueltas o sistema)</option>
+                        {% for clave_o, texto, n in opciones %}
+                            <option value="{{ clave_o }}" {% if estado == clave_o %}selected{% endif %}>{{ texto }} ({{ n }})</option>
+                        {% endfor %}
+                        <option value="caducidad" {% if estado == 'caducidad' %}selected{% endif %}>Caducidad distinta</option>
+                        <option value="todas" {% if estado == 'todas' %}selected{% endif %}>Todas</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label small mb-0">Ubicación</label>
+                    <input type="text" name="ubicacion" value="{{ ubicacion }}" class="form-control form-control-sm" placeholder="Ubicación" style="max-width: 140px">
+                </div>
+                <div>
+                    <label class="form-label small mb-0">Clave</label>
+                    <input type="text" name="clave" value="{{ clave }}" class="form-control form-control-sm" placeholder="Clave CNIS" style="max-width: 140px">
+                </div>
+                <div>
+                    <label class="form-label small mb-0">Lote</label>
+                    <input type="text" name="lote" value="{{ lote }}" class="form-control form-control-sm" placeholder="Lote" style="max-width: 120px">
+                </div>
+                <div>
+                    <label class="form-label small mb-0">Texto libre</label>
+                    <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Cualquiera" style="max-width: 160px">
+                </div>
                 <button class="btn btn-sm btn-primary">Buscar</button>
                 <a class="btn btn-sm btn-success ms-auto"
-                   href="?estado={{ estado }}&q={{ q|urlencode }}&formato=excel"><i class="fas fa-file-excel"></i> Excel</a>
+                   href="?estado={{ estado }}&q={{ q|urlencode }}&ubicacion={{ ubicacion|urlencode }}&clave={{ clave|urlencode }}&lote={{ lote|urlencode }}&formato=excel"><i class="fas fa-file-excel"></i> Excel</a>
             </form>
         </div>
         <div class="card-body table-responsive">

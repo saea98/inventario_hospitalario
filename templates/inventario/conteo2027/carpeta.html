@@ -1,0 +1,119 @@
+{% extends 'base.html' %}
+
+{% block page_title %}Carpeta de inventario · {{ ca.almacen.nombre }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <nav class="small mb-3">
+        <a href="{% url 'conteo2027_supervision' %}">Supervisión de conteo</a> ›
+        <a href="{% url 'conteo2027_almacen' campana.pk ca.almacen_id %}">{{ ca.almacen.nombre }}</a> ›
+        Carpeta de inventario
+    </nav>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <h1 class="h4 mb-0">Carpeta de inventario · {{ ca.almacen.nombre }}</h1>
+            <div class="text-muted small">{{ campana.nombre }}{% if carpeta %} · CLUES {{ carpeta.clues }} · ejercicio {{ ejercicio }}{% endif %}</div>
+        </div>
+        {% if carpeta %}
+        <a class="btn btn-success btn-sm" href="?anexo=todos&meses={{ meses }}">
+            <i class="fas fa-file-excel"></i> Descargar anexos 3 a 9 (un libro)
+        </a>
+        {% endif %}
+    </div>
+
+    {% if not carpeta %}
+    <div class="alert alert-warning">Este almacén aún no inicia el conteo: no hay foto del sistema para armar la carpeta.</div>
+    {% else %}
+
+    {% if calidad.pendientes %}
+    <div class="alert alert-warning small">
+        <i class="fas fa-hourglass-half"></i>
+        <strong>{{ calidad.pendientes }}</strong> de {{ calidad.claves }} claves tienen ubicaciones sin todas sus vueltas.
+        En los anexos 3, 4 y 5 sus conteos incompletos y su existencia física salen en blanco;
+        en los anexos 8 y 9 se usa la cantidad del sistema.
+    </div>
+    {% endif %}
+
+    <div class="row g-3">
+        <div class="col-lg-7">
+            <div class="card shadow-sm h-100">
+                <div class="card-header py-2"><strong>Anexos</strong></div>
+                <div class="card-body p-0">
+                    <table class="table table-sm align-middle mb-0">
+                        <tbody>
+                        {% for clave, titulo, cantidad, unidad in anexos %}
+                            <tr>
+                                <td class="ps-3">{{ titulo }}</td>
+                                <td class="text-end text-muted small">{{ cantidad }} {{ unidad }}</td>
+                                <td class="text-end pe-3">
+                                    <a class="btn btn-outline-success btn-sm" href="?anexo={{ clave }}&meses={{ meses }}">
+                                        <i class="fas fa-download"></i> Excel
+                                    </a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                            <tr>
+                                <td class="ps-3">Anexo 11. Concentrado por partida <span class="text-muted small">(todos los almacenes de la campaña)</span></td>
+                                <td></td>
+                                <td class="text-end pe-3">
+                                    <a class="btn btn-outline-success btn-sm" href="{% url 'conteo2027_concentrado' campana.pk %}">
+                                        <i class="fas fa-download"></i> Excel
+                                    </a>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="card-footer small text-muted">
+                    <form method="get" class="d-flex align-items-center gap-2">
+                        <label for="meses" class="mb-0">Próximos a caducar (Anexo 9): caducidad en los siguientes</label>
+                        <input type="number" min="1" max="24" class="form-control form-control-sm" style="width: 5rem" id="meses" name="meses" value="{{ meses }}">
+                        <span>meses</span>
+                        <button class="btn btn-sm btn-outline-secondary">Aplicar</button>
+                    </form>
+                    Anexos 1, 2, 7 y 10 todavía no se generan desde el sistema.
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="card shadow-sm h-100">
+                <div class="card-header py-2"><strong>Revisión de datos</strong></div>
+                <div class="card-body small">
+                    <ul class="list-unstyled mb-3">
+                        <li class="d-flex justify-content-between"><span>Claves en la carpeta</span><strong>{{ calidad.claves }}</strong></li>
+                        <li class="d-flex justify-content-between {% if calidad.sin_partida %}text-danger{% endif %}">
+                            <span>Sin partida presupuestal</span><strong>{{ calidad.sin_partida }}</strong></li>
+                        <li class="d-flex justify-content-between {% if calidad.sin_fuente %}text-danger{% endif %}">
+                            <span>Sin fuente de financiamiento</span><strong>{{ calidad.sin_fuente }}</strong></li>
+                        <li class="d-flex justify-content-between {% if calidad.precio_estimado %}text-warning{% endif %}">
+                            <span title="El lote no tiene precio; se usó el promedio de la clave o su precio de referencia">Con precio estimado</span><strong>{{ calidad.precio_estimado }}</strong></li>
+                        <li class="d-flex justify-content-between {% if calidad.sin_precio %}text-danger{% endif %}">
+                            <span>Sin precio (importe en cero)</span><strong>{{ calidad.sin_precio }}</strong></li>
+                    </ul>
+                    <div class="fw-bold mb-1">Fuentes de financiamiento detectadas</div>
+                    <table class="table table-sm mb-2">
+                        <thead><tr><th>Fuente</th><th>Anexo</th><th class="text-end">Claves</th><th class="text-end">Piezas (cifra inicial)</th></tr></thead>
+                        <tbody>
+                        {% for f in calidad.fuentes %}
+                            <tr>
+                                <td>{{ f.fuente }}</td>
+                                <td>{% if f.propia %}5 · propios{% else %}4 · IMSS-B{% endif %}</td>
+                                <td class="text-end">{{ f.claves }}</td>
+                                <td class="text-end">{{ f.piezas }}</td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                    <div class="text-muted">
+                        Las fuentes de recursos propios se definen en la configuración
+                        (<code>CONTEO_FUENTES_RECURSOS_PROPIOS</code>); las demás van al Anexo 4.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

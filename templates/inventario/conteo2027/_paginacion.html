@@ -1,14 +1,16 @@
 {% if pagina.paginator.num_pages > 1 %}
+{% with page_key=page_param|default:'page' %}
 <nav class="d-flex justify-content-between align-items-center small">
     <span class="text-muted">{{ pagina.start_index }}–{{ pagina.end_index }} de {{ pagina.paginator.count }}</span>
     <ul class="pagination pagination-sm mb-0">
         {% if pagina.has_previous %}
-            <li class="page-item"><a class="page-link" href="?estado={{ estado }}&q={{ q|urlencode }}&page={{ pagina.previous_page_number }}">Anterior</a></li>
+            <li class="page-item"><a class="page-link" href="?estado={{ estado }}&q={{ q|urlencode }}&ubicacion={{ ubicacion|default:''|urlencode }}&clave={{ clave|default:''|urlencode }}&lote={{ lote|default:''|urlencode }}&{{ page_key }}={{ pagina.previous_page_number }}{% if page_key != 'page' and request.GET.page %}&page={{ request.GET.page }}{% endif %}{% if page_key != 'page_filas' and request.GET.page_filas %}&page_filas={{ request.GET.page_filas }}{% endif %}">Anterior</a></li>
         {% endif %}
         <li class="page-item disabled"><span class="page-link">{{ pagina.number }} / {{ pagina.paginator.num_pages }}</span></li>
         {% if pagina.has_next %}
-            <li class="page-item"><a class="page-link" href="?estado={{ estado }}&q={{ q|urlencode }}&page={{ pagina.next_page_number }}">Siguiente</a></li>
+            <li class="page-item"><a class="page-link" href="?estado={{ estado }}&q={{ q|urlencode }}&ubicacion={{ ubicacion|default:''|urlencode }}&clave={{ clave|default:''|urlencode }}&lote={{ lote|default:''|urlencode }}&{{ page_key }}={{ pagina.next_page_number }}{% if page_key != 'page' and request.GET.page %}&page={{ request.GET.page }}{% endif %}{% if page_key != 'page_filas' and request.GET.page_filas %}&page_filas={{ request.GET.page_filas }}{% endif %}">Siguiente</a></li>
         {% endif %}
     </ul>
 </nav>
+{% endwith %}
 {% endif %}

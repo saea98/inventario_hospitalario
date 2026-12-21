@@ -41,6 +41,13 @@ CSRF_TRUSTED_ORIGINS = config('CSRF_TRUSTED_ORIGINS', default='https://saea98.dd
 # Limpiar espacios en blanco y barras diagonales
 CSRF_TRUSTED_ORIGINS = [origin.strip().rstrip('/') for origin in CSRF_TRUSTED_ORIGINS]
 
+# Nombres de las cookies de CSRF y sesión. Las cookies no distinguen puertos: si otra app
+# Django corre en el mismo host (p. ej. localhost:8500), comparte "csrftoken"/"sessionid" y
+# los formularios fallan con 403 "CSRF token from POST incorrect". En ese caso definir en .env
+# nombres propios, p. ej. CSRF_COOKIE_NAME=inventario_csrftoken y SESSION_COOKIE_NAME=inventario_sessionid.
+CSRF_COOKIE_NAME = config('CSRF_COOKIE_NAME', default='csrftoken')
+SESSION_COOKIE_NAME = config('SESSION_COOKIE_NAME', default='sessionid')
+
 # Confiar en headers de proxy (para Nginx reverse proxy)
 TRUSTED_PROXIES = [
     '127.0.0.1',
@@ -301,3 +308,10 @@ LOGGING = {
         'level': 'DEBUG' if DEBUG else 'INFO',
     },
 }
+
+# Carpeta del inventario físico (Conteo 2027): fuentes de financiamiento que se reportan
+# como recursos propios (Anexo 5). Las demás van al Anexo 4 (IMSS-BIENESTAR).
+# Ejemplo en .env: CONTEO_FUENTES_RECURSOS_PROPIOS=ASF,SIN FUENTE
+CONTEO_FUENTES_RECURSOS_PROPIOS = [
+    f.strip().upper() for f in config('CONTEO_FUENTES_RECURSOS_PROPIOS', default='').split(',') if f.strip()
+]

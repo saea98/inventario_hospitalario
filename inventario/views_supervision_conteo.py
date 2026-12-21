@@ -1,11 +1,14 @@
 """Pantallas web de supervisión del conteo físico por campaña (fase 4)."""
 from functools import wraps
 
+from urllib.parse import urlencode
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 
 from .conteo_campana_models import BitacoraConteo, CampanaAlmacen, CampanaConteo, CapturaConteo, UbicacionVuelta
@@ -43,36 +46,99 @@ def campanas(request):
     return render(request, 'inventario/conteo2027/campanas.html', {'filas': filas})
 
 
+def _params_busqueda(request):
+    return {
+        'estado': request.GET.get('estado', ''),
+        'ubicacion': request.GET.get('ubicacion', '').strip(),
+        'clave': request.GET.get('clave', '').strip(),
+        'lote': request.GET.get('lote', '').strip(),
+        'q': request.GET.get('q', '').strip(),
+    }
+
+
 @solo_supervision
 def almacen(request, campana_id, almacen_id):
+    """Dashboard KPI del almacén: avance y accesos al seguimiento detallado."""
     ca = _campana_almacen(campana_id, almacen_id)
     campana = ca.campana
+    p = _params_busqueda(request)
+    if any(p.values()):
+        qs = urlencode({k: v for k, v in p.items() if v})
+        return redirect(f"{reverse('conteo2027_seguimiento', args=[campana.pk, ca.almacen_id])}?{qs}")
+
     filas_dif = ss.diferencias(campana, ca.almacen)
-    ubicaciones = ss.filas_ubicaciones(campana, ca.almacen, filas_dif)
-
-    estado = request.GET.get('estado', '')
-    q = request.GET.get('q', '').strip()
-    if estado == 'diferencias':
-        ubicaciones = [u for u in ubicaciones if u['diferencias']]
-    elif estado == 'fuera_foto':
-        ubicaciones = [u for u in ubicaciones if not u['en_foto']]
-    elif estado in ss.ESTADOS_UBICACION:
-        ubicaciones = [u for u in ubicaciones if u['estado'] == estado]
-    if q:
-        ubicaciones = [u for u in ubicaciones if q.upper() in u['ubicacion'].codigo.upper()]
-
-    pagina = Paginator(ubicaciones, 100).get_page(request.GET.get('page'))
+    kpi = ss.kpi_almacen(campana, ca.almacen, filas_dif)
+    mapa = {
+        ss.PENDIENTE: 'filas_pendientes',
+        ss.COINCIDE: 'filas_coinciden',
+        ss.DIFIERE_VUELTAS: 'filas_difieren_vueltas',
+        ss.DIFIERE_SISTEMA: 'filas_difieren_sistema',
+    }
     return render(request, 'inventario/conteo2027/almacen.html', {
         'ca': ca,
         'campana': campana,
-        'resumen': ss.resumen_almacen(campana, ca.almacen),
-        'resumen_dif': [(ss.ESTADOS_FILA[k], n) for k, n in ss.resumen_diferencias(filas_dif).items()],
-        'no_encontrados': ss.resumen_lotes(ss.lotes_almacen(campana, ca.almacen, filas_dif))[ss.LOTE_NO_ENCONTRADO],
-        'pagina': pagina,
-        'estado': estado,
-        'q': q,
+        'kpi': kpi,
+        'resumen': kpi,
+        'resumen_dif': [(ss.ESTADOS_FILA[k], kpi[mapa[k]]) for k in ss.ESTADOS_FILA],
+        'no_encontrados': kpi['lotes_no_encontrados'],
+        'carga_usuarios': ss.carga_por_usuario(campana, ca.almacen),
+        'ubicaciones_curso': ss.ubicaciones_en_curso(campana, ca.almacen),
+        'rango_vueltas': range(1, campana.vueltas + 1),
+    })
+
+
+@solo_supervision
+def seguimiento(request, campana_id, almacen_id):
+    """Seguimiento detallado: ubicaciones + filas clave/lote con filtros de búsqueda."""
+    ca = _campana_almacen(campana_id, almacen_id)
+    campana = ca.campana
+    p = _params_busqueda(request)
+    filas_dif = ss.diferencias(campana, ca.almacen)
+    base_ubi = ss.filas_ubicaciones(campana, ca.almacen, filas_dif)
+
+    ubicaciones = ss.filtrar_ubicaciones(
+        base_ubi, estado=p['estado'], ubicacion=p['ubicacion'], clave=p['clave'],
+        lote=p['lote'], q=p['q'], filas_dif=filas_dif,
+    )
+
+    estado_filas = p['estado']
+    if estado_filas in ss.ESTADOS_UBICACION or estado_filas in ('diferencias', 'fuera_foto', ''):
+        # Filtros de ubicación no aplican a filas. Por omisión: pendientes (vueltas
+        # abiertas con avance) + diferencias, para que se vea lo que se está capturando.
+        if p['q'] or p['ubicacion'] or p['clave'] or p['lote']:
+            estado_filas = 'todas'
+        else:
+            estado_filas = 'con_avance'
+    if estado_filas == 'con_avance':
+        filas = [
+            f for f in filas_dif
+            if f.estado in (ss.PENDIENTE, ss.DIFIERE_VUELTAS, ss.DIFIERE_SISTEMA)
+            and (f.estado != ss.PENDIENTE or any(c is not None for c in f.conteos))
+        ]
+        filas = ss.filtrar_diferencias(
+            filas, estado='todas', ubicacion=p['ubicacion'],
+            clave=p['clave'], lote=p['lote'], q=p['q'],
+        )
+    else:
+        filas = ss.filtrar_diferencias(
+            filas_dif, estado=estado_filas, ubicacion=p['ubicacion'],
+            clave=p['clave'], lote=p['lote'], q=p['q'],
+        )
+
+    return render(request, 'inventario/conteo2027/seguimiento.html', {
+        'ca': ca,
+        'campana': campana,
+        'pagina': Paginator(ubicaciones, 100).get_page(request.GET.get('page')),
+        'pagina_filas': Paginator(filas, 100).get_page(request.GET.get('page_filas')),
+        'estado': p['estado'],
+        'ubicacion': p['ubicacion'],
+        'clave': p['clave'],
+        'lote': p['lote'],
+        'q': p['q'],
         'estados_ubicacion': ss.ESTADOS_UBICACION,
         'rango_vueltas': range(1, campana.vueltas + 1),
+        'total_ubicaciones': len(ubicaciones),
+        'total_filas': len(filas),
     })
 
 
@@ -82,18 +148,11 @@ def diferencias(request, campana_id, almacen_id):
     campana = ca.campana
     filas = ss.diferencias(campana, ca.almacen)
     resumen = ss.resumen_diferencias(filas)
-
-    estado = request.GET.get('estado', 'con_diferencia')
-    q = request.GET.get('q', '').strip().upper()
-    if estado == 'con_diferencia':
-        filas = [f for f in filas if f.estado in (ss.DIFIERE_VUELTAS, ss.DIFIERE_SISTEMA)]
-    elif estado == 'caducidad':
-        filas = [f for f in filas if f.caducidad_distinta]
-    elif estado in ss.ESTADOS_FILA:
-        filas = [f for f in filas if f.estado == estado]
-    if q:
-        filas = [f for f in filas if q in f.ubicacion_codigo.upper() or q in f.clave_cnis.upper()
-                 or q in f.numero_lote.upper()]
+    p = _params_busqueda(request)
+    estado = p['estado'] or 'con_diferencia'
+    filas = ss.filtrar_diferencias(
+        filas, estado=estado, ubicacion=p['ubicacion'], clave=p['clave'], lote=p['lote'], q=p['q'],
+    )
 
     if request.GET.get('formato') == 'excel':
         nombre = f'diferencias_{ca.almacen.codigo or ca.almacen.pk}_{timezone.localtime():%Y%m%d_%H%M}.xlsx'
@@ -111,7 +170,10 @@ def diferencias(request, campana_id, almacen_id):
         'opciones': [(k, t, resumen[k]) for k, t in ss.ESTADOS_FILA.items()],
         'pagina': pagina,
         'estado': estado,
-        'q': request.GET.get('q', '').strip(),
+        'q': p['q'],
+        'ubicacion': p['ubicacion'],
+        'clave': p['clave'],
+        'lote': p['lote'],
         'rango_vueltas': range(1, campana.vueltas + 1),
     })
 
