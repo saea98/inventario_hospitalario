@@ -320,6 +320,9 @@
                             <a href="{% url 'detalle_lote' lote.id %}" class="btn btn-sm btn-info" title="Ver detalle">
                                 <i class="bi bi-eye"></i>
                             </a>
+                            <a href="{% url 'kardex_consecutivo_lote' lote.id %}?next={{ request.get_full_path|urlencode }}" class="btn btn-sm btn-outline-dark" title="Kardex consecutivo (clave, lote y ubicación)">
+                                <i class="bi bi-journal-text"></i> Kardex
+                            </a>
                             <button type="button" class="btn btn-sm btn-outline-primary js-pedidos-asociados-lote"
                                     title="Pedidos (propuestas) donde participa este lote"
                                     data-pedidos-url="{% url 'pedidos_asociados_lote' lote.id %}?embed=1"

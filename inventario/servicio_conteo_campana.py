@@ -66,7 +66,7 @@ def iniciar_almacen(campana: CampanaConteo, almacen, usuario) -> int:
 
 
 def campanas_para_usuario(usuario):
-    """Campañas en conteo con almacenes iniciados a los que el usuario tiene acceso."""
+    """Campañas en conteo del almacén asignado al usuario, con el almacén ya iniciado."""
     from .conteo_mobile_services import queryset_almacenes_usuario
 
     almacenes = queryset_almacenes_usuario(usuario)

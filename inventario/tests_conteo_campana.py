@@ -233,6 +233,33 @@ class UbicacionesTests(ConteoBase):
         self.assertEqual((fila['en_curso_vuelta'], fila['en_curso_usuario']), (1, 'ana'))
 
 
+class AlcanceAlmacenMovilTests(ConteoBase):
+    def setUp(self):
+        super().setUp()
+        from .models import Almacen, UbicacionAlmacen
+        self.otro = Almacen.objects.create(institucion=self.inst, nombre='Vallejo', codigo='ALM-V2')
+        UbicacionAlmacen.objects.create(almacen=self.otro, codigo='V01', descripcion='V01')
+        congelar(self.otro, self.usuario, 'Conteo Vallejo')
+        self.campana_otro = CampanaConteo.objects.create(nombre='Vallejo', creada_por=self.usuario)
+        sc.iniciar_almacen(self.campana_otro, self.otro, self.usuario)
+        self.ana.is_staff = True
+        self.ana.is_superuser = True
+        self.ana.save(update_fields=['is_staff', 'is_superuser'])
+
+    def test_usuario_movil_solo_ve_campanas_de_su_almacen(self):
+        campanas = sc.campanas_para_usuario(self.ana)
+        self.assertEqual(
+            [(c.nombre, [a.pk for a in alms]) for c, alms in campanas],
+            [('Inicial 2027', [self.almacen.pk])],
+        )
+
+    def test_usuario_movil_no_abre_ubicaciones_de_otro_almacen(self):
+        filas = sc.buscar_ubicaciones(self.campana.pk, self.almacen.pk, self.ana, 'A')
+        self.assertEqual([f['codigo'] for f in filas], ['A'])
+        with self.assertRaises(PermissionError):
+            sc.buscar_ubicaciones(self.campana_otro.pk, self.otro.pk, self.ana, 'V')
+
+
 class ApiTests(ConteoBase):
     """Llama a los endpoints de mobile_api/routers/conteo2027_router.py directamente (sin servidor HTTP)."""
 
@@ -273,3 +300,14 @@ class ApiTests(ConteoBase):
                           'en_este_almacen': True})
         r = api.interpretar(codigo='20250904202709040133', almacen_id=self.a, user=self.ana)
         self.assertEqual(r['fecha_caducidad'], '2027-09-04')
+
+    def test_api_rechaza_otro_almacen(self):
+        from fastapi import HTTPException
+        from .models import Almacen
+        otro = Almacen.objects.create(institucion=self.inst, nombre='Vallejo API', codigo='ALM-VA')
+        with self.assertRaises(HTTPException) as ctx:
+            self.api.ubicaciones(self.c, otro.pk, q='A', user=self.ana)
+        self.assertEqual(ctx.exception.status_code, 403)
+        with self.assertRaises(HTTPException) as ctx:
+            self.api.lotes(self.producto.pk, almacen_id=otro.pk, user=self.ana)
+        self.assertEqual(ctx.exception.status_code, 403)

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kardex {{ kardex.clave }} · Lote {{ kardex.lote }}</title>
+  <style>
+    body { margin: 16px; font-family: Arial, Helvetica, sans-serif; color: #000; }
+    .acciones { display: flex; gap: 8px; margin-bottom: 14px; }
+    .acciones a, .acciones button {
+      padding: 7px 14px; border: 1px solid #444; border-radius: 4px; background: #fff;
+      color: #000; font: 14px Arial, sans-serif; text-decoration: none; cursor: pointer;
+    }
+    .hoja { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { border: 1px solid #000; padding: 5px 6px; text-align: center; vertical-align: middle; }
+    .amarillo { background: #ffff00; font-weight: bold; }
+    .grande { font-size: 20px; font-weight: bold; }
+    .descripcion { text-align: left; font-weight: bold; }
+    thead th { font-size: 12px; }
+    tbody td { height: 24px; }
+    .num { font-size: 15px; font-weight: bold; }
+    .conciliacion { margin-top: 10px; font-weight: bold; font-size: 13px; }
+    .diferencia { color: #b00020; }
+    @page { size: letter landscape; margin: 8mm; }
+    @media print {
+      body { margin: 0; }
+      .acciones { display: none; }
+      .amarillo { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      tr { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="acciones">
+    {% if volver %}<a href="{{ volver }}">&larr; Volver a lotes</a>{% endif %}
+    <button type="button" onclick="window.print()">Imprimir</button>
+    <a href="{% url 'kardex_consecutivo_excel' lote.id %}">Descargar Excel</a>
+  </div>
+
+  <div class="hoja">
+    <table>
+      <thead>
+        <tr>
+          <th class="amarillo">{{ kardex.etiqueta_clave }}</th>
+          <th class="grande">{{ kardex.clave }}</th>
+          <th class="amarillo">DESCRIPCIÓN</th>
+          <th class="descripcion" colspan="4">{{ kardex.descripcion }}</th>
+          <th class="amarillo">UMD</th>
+          <th>{{ kardex.umd }}</th>
+        </tr>
+        <tr>
+          <th class="amarillo" colspan="4">Movimiento</th>
+          <th class="amarillo" colspan="3">Documento de procedencia o destino · Control</th>
+          <th class="amarillo">UBICACIÓN:</th>
+          <th>{{ kardex.ubicacion }}</th>
+        </tr>
+        <tr>
+          <th>Fecha (dd/mm/aa)</th>
+          <th>Entrada</th>
+          <th>Salida</th>
+          <th>Existencia</th>
+          <th>Lote</th>
+          <th>Caducidad (dd/mm/aa)</th>
+          <th>UNIDAD MÉDICA</th>
+          <th>FOLIO</th>
+          <th>REGISTRÓ</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for fila in kardex.filas %}
+        <tr>
+          <td>{{ fila.fecha|date:"d/m/y" }}</td>
+          <td class="num">{{ fila.entrada|default_if_none:"" }}</td>
+          <td class="num">{{ fila.salida|default_if_none:"" }}</td>
+          <td class="num{% if fila.existencia < 0 %} diferencia{% endif %}">{{ fila.existencia }}</td>
+          <td>{{ kardex.lote }}</td>
+          <td>{{ kardex.caducidad|date:"d/m/y" }}</td>
+          <td>{{ fila.unidad_medica }}</td>
+          <td>{{ fila.folio }}</td>
+          <td>{{ fila.registro }}</td>
+        </tr>
+        {% endfor %}
+        {% for _ in renglones_vacios %}
+        <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <p class="conciliacion{% if kardex.diferencia %} diferencia{% endif %}">{{ conciliacion }}</p>
+</body>
+</html>

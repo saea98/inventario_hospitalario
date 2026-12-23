@@ -4,6 +4,7 @@ URLs para Fase 2.3: Gestión de Inventario
 
 from django.urls import path
 from . import views_inventario
+from . import views_kardex_consecutivo
 from . import views_reporte_no_afectados
 from . import views_reporte_sin_caducidad
 from . import views_reporte_entradas
@@ -20,6 +21,8 @@ urlpatterns = [
     # Consulta de lotes
     path('lotes/', views_inventario.lista_lotes, name='lista_lotes'),
     path('lotes/<int:lote_id>/', views_inventario.detalle_lote, name='detalle_lote'),
+    path('lotes/<int:lote_id>/kardex/', views_kardex_consecutivo.kardex_consecutivo_lote, name='kardex_consecutivo_lote'),
+    path('lotes/<int:lote_id>/kardex/excel/', views_kardex_consecutivo.kardex_consecutivo_excel, name='kardex_consecutivo_excel'),
     path('lotes/<int:lote_id>/pedidos-asociados/', views_inventario.pedidos_asociados_lote, name='pedidos_asociados_lote'),
     path('lotes/<int:lote_id>/corregir-fecha-recepcion/', views_inventario.corregir_fecha_recepcion_lote, name='corregir_fecha_recepcion_lote'),
     path('lotes/<int:lote_id>/ajustar-cantidad/', views_inventario.ajustar_cantidad_lote, name='ajustar_cantidad_lote'),
