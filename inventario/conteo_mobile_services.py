@@ -22,12 +22,6 @@ ROLES_CONTEO_MOVIL = (
     'Supervisión',
 )
 
-ROLES_VER_TODOS_ALMACENES = (
-    'Administrador',
-    'Gestor de Inventario',
-    'Supervisión',
-)
-
 
 def usuario_puede_conteo_movil(user) -> bool:
     if not user or not user.is_authenticated:
@@ -37,21 +31,11 @@ def usuario_puede_conteo_movil(user) -> bool:
     return user.groups.filter(name__in=ROLES_CONTEO_MOVIL).exists()
 
 
-def usuario_puede_ver_todos_almacenes(user) -> bool:
-    """Misma lógica que picking/acuse: solo perfiles globales ven todo el inventario."""
-    if not user or not user.is_authenticated:
-        return False
-    if user.is_superuser or user.is_staff:
-        return True
-    return user.groups.filter(name__in=ROLES_VER_TODOS_ALMACENES).exists()
-
-
 def queryset_almacenes_usuario(user):
+    """En la app móvil cada usuario opera solo en su almacén asignado."""
     from inventario.models import Almacen
 
     qs = Almacen.objects.filter(activo=True).select_related('institucion').order_by('nombre')
-    if usuario_puede_ver_todos_almacenes(user):
-        return qs
     almacen = getattr(user, 'almacen', None)
     if almacen:
         return qs.filter(pk=almacen.pk)

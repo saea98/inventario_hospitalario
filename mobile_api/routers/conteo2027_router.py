@@ -30,6 +30,14 @@ def _puede(user):
         raise HTTPException(status_code=403, detail='Tu usuario no tiene rol para contar inventario.')
 
 
+def _almacen(user, almacen_id: int):
+    from inventario.conteo_mobile_services import asegurar_acceso_almacen
+    try:
+        asegurar_acceso_almacen(user, almacen_id)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
 @router.get('/campanas')
 def campanas(user=Depends(get_current_user)):
     _puede(user)
@@ -132,6 +140,7 @@ def productos(q: str = Query(..., min_length=3), user=Depends(get_current_user))
 @router.get('/productos/{producto_id}/lotes')
 def lotes(producto_id: int, almacen_id: int = Query(...), user=Depends(get_current_user)):
     _puede(user)
+    _almacen(user, almacen_id)
     return sc.lotes_conocidos(producto_id, almacen_id)
 
 
@@ -139,12 +148,14 @@ def lotes(producto_id: int, almacen_id: int = Query(...), user=Depends(get_curre
 def verificar_lote(producto_id: int, numero_lote: str = Query(''), almacen_id: int = Query(...),
                    user=Depends(get_current_user)):
     _puede(user)
+    _almacen(user, almacen_id)
     return sc.verificar_lote(producto_id, numero_lote, almacen_id)
 
 
 @router.get('/codigos/interpretar')
 def interpretar(codigo: str = Query(..., min_length=1), almacen_id: int = Query(...), user=Depends(get_current_user)):
     _puede(user)
+    _almacen(user, almacen_id)
     r = sc.interpretar_codigo(codigo, almacen_id)
     return {
         'tipo': r.tipo, 'codigo': r.codigo, 'productos': r.productos, 'lotes': r.lotes,

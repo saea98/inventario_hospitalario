@@ -1,4 +1,6 @@
 from django.contrib import admin
+from django.core.exceptions import ValidationError
+from django.forms.models import BaseInlineFormSet
 #from django.contrib.auth.models import User, Group
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin, GroupAdmin as BaseGroupAdmin
 from .models import (
@@ -483,11 +485,44 @@ from .conteo_campana_models import (  # noqa: E402
 )
 
 
+class CampanaAlmacenInlineFormSet(BaseInlineFormSet):
+    def clean(self):
+        super().clean()
+        for form in self.forms:
+            if not form.cleaned_data or not form.cleaned_data.get('DELETE'):
+                continue
+            instancia = form.instance
+            if instancia.pk and instancia.fecha_inicio:
+                raise ValidationError(
+                    f'No se puede quitar «{instancia.almacen.nombre}» de la campaña: '
+                    'el almacén ya fue iniciado. El almacén no se borra; solo se saca de la campaña '
+                    'mientras no se haya iniciado.'
+                )
+
+
 class CampanaAlmacenInline(admin.TabularInline):
     model = CampanaAlmacen
+    formset = CampanaAlmacenInlineFormSet
     extra = 1
     fields = ('almacen', 'fecha_inicio', 'iniciado_por')
     readonly_fields = ('fecha_inicio', 'iniciado_por')
+    verbose_name = 'Almacén de la campaña'
+    verbose_name_plural = (
+        'Almacenes de la campaña. Para sacar uno, marca Eliminar en ese renglón y guarda. '
+        'Eso no borra el almacén.'
+    )
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        formfield = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if (
+            db_field.name == 'almacen'
+            and formfield is not None
+            and hasattr(formfield.widget, 'can_delete_related')
+        ):
+            # El icono de borrar del selector apunta al catálogo del almacén, no a la campaña.
+            formfield.widget.can_delete_related = False
+            formfield.widget.can_change_related = False
+        return formfield
 
 
 @admin.register(CampanaConteo)

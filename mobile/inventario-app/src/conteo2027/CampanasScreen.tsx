@@ -42,7 +42,7 @@ export function CampanasScreen({ navigation }: Props) {
   return (
     <View style={estilos.container}>
       <Text style={estilos.titulo}>Conteo físico</Text>
-      <Text style={estilos.sub}>Elige la campaña y el almacén donde vas a contar.</Text>
+      <Text style={estilos.sub}>Elige la campaña de tu almacén donde vas a contar.</Text>
       {error ? (
         <View style={estilos.error}>
           <Text style={estilos.errorTexto}>{error}</Text>
